@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "EOFlows: entropy-ordered normalizing flows"
+authors:
+  - family-names: Galperin
+    given-names: Daniel
+repository-code: "https://github.com/DanielGalperin/eoflows"
+url: "https://danielgalperin.github.io/eoflows/"
+license: MIT
+preferred-citation:
+  type: article
+  title: "From Core to Detail: Unsupervised Disentanglement with Entropy-Ordered Flows"
+  authors:
+    - family-names: Galperin
+      given-names: Daniel
+    - family-names: Köthe
+      given-names: Ullrich
+  journal: "arXiv preprint arXiv:2602.06940"
+  year: 2026
+  url: "https://arxiv.org/abs/2602.06940"

@@ -104,7 +104,7 @@ for key, lam in LAMS:
     f = train(key, lam)
     with torch.no_grad():
         nll = (-f.log_prob(Xn)).mean().item() / 2
-    lh = eo.eoflow_loss(f, Xn[:4000], mode="exact").hadamard.item()
+    lh = eo.metrics.evaluate(f, Xn[:4000])["hadamard"]
     lines = grid_lines(f)
     models[key] = {"lam": lam, "density": density_u8(f), "lines": [b64(l) for l in lines],
                    "mesh": b64(hover_mesh(f)), "nll": round(nll, 4), "lh": round(lh, 4)}

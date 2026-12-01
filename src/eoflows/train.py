@@ -15,7 +15,7 @@ __all__ = ["fit", "fit_cached"]
 
 def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, epochs: int = 100,
         batch_size: int = 128, lr: float = 1e-3, warmup: int = 100, grad_clip: float | None = None,
-        weight_decay: float = 0.0, mode: str = "stochastic", device: str | torch.device | None = None,
+        weight_decay: float = 0.0, device: str | torch.device | None = None,
         track_entropy: bool = True, snapshot_every: int = 1, log_every: int = 0, seed: int | None = None,
         callback=None, cond: torch.Tensor | None = None, optimizer: str = "schedulefree", schedule: str = "cosine") -> dict:
     """Train ``flow`` on ``data`` (a tensor ``[N, D]``) with the EOFlow objective.
@@ -24,7 +24,6 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
     sigma:    noise inflation; every batch gets fresh Gaussian noise of this standard deviation.
               Set it near the precision you care about in the data: below ``sigma`` everything
               counts as noise, and latents below the noise floor are detail.
-    mode:     ``"stochastic"`` (one Jacobian column per sample, any D) or ``"exact"`` (small D).
     cond:     conditions ``[N, cond_dim]`` for a conditional flow (e.g. one-hot labels), row-aligned with ``data``.
     optimizer: ``"schedulefree"`` (default: schedule-free AdamW with ``warmup`` steps, as in the paper's CelebA runs;
               the averaged weights are swapped in at the end) or ``"adam"`` (with ``schedule``).  On MNIST the
@@ -67,7 +66,7 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
         return 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, total - warmup)))
 
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_factor) if optimizer == "adam" else None
-    tracker = EntropyTracker(D) if track_entropy and lam != 0 and mode == "stochastic" else None
+    tracker = EntropyTracker(D) if track_entropy and lam != 0 else None
     hist = {"loss": [], "nll": [], "hadamard": [], "entropy": [], "time": []}
     t0 = time.time()
     flow.train()
@@ -79,7 +78,7 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
             x, c = data[idx], (None if cond is None else cond[idx])
             if sigma > 0:
                 x = x + sigma * torch.randn_like(x)
-            out = eoflow_loss(flow, x, lam=lam, mode=mode, c=c)
+            out = eoflow_loss(flow, x, lam=lam, c=c)
             opt.zero_grad(set_to_none=True)
             out.loss.backward()
             if grad_clip is not None:

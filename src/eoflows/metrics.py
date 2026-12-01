@@ -12,7 +12,7 @@ from scipy.optimize import linear_sum_assignment
 
 from .flows import Flow
 
-__all__ = ["jacobians", "hadamard_gap", "enz", "polar_factor", "stability", "stability_flows", "n_stable", "nonlinearity"]
+__all__ = ["evaluate", "jacobians", "hadamard_gap", "enz", "polar_factor", "stability", "stability_flows", "n_stable", "nonlinearity"]
 
 
 @torch.no_grad()
@@ -25,6 +25,20 @@ def jacobians(flow: Flow, x: torch.Tensor, latents: torch.Tensor | None = None, 
         J = flow.decoder_jacobian(z, c=ci)
         out.append(J if latents is None else J[:, :, latents])
     return torch.cat(out)
+
+
+@torch.no_grad()
+def evaluate(flow: Flow, x: torch.Tensor, c=None, batch_size: int = 256) -> dict:
+    """Exact negative log-likelihood and Hadamard gap of ``flow`` on ``x``, both per dimension (``L_ML / D``, ``L_H / D``).
+
+    Uses all ``D`` Jacobian columns, so it is meant for evaluation at moderate ``D``; training uses the one-column estimator.
+    """
+    nll, lh = [], []
+    for i in range(0, x.shape[0], batch_size):
+        ci = None if c is None else c[i:i + batch_size]
+        nll.append(-flow.log_prob(x[i:i + batch_size], ci) / x.shape[1])
+        lh.append(hadamard_gap(jacobians(flow, x[i:i + batch_size], batch_size=batch_size, c=ci)))
+    return {"nll": torch.cat(nll).mean().item(), "hadamard": torch.cat(lh).mean().item()}
 
 
 def hadamard_gap(J: torch.Tensor) -> torch.Tensor:

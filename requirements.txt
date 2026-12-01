@@ -1,0 +1,9 @@
+# the eoflows package (from this repository) and everything the notebooks need
+-e .
+torch>=2.0
+numpy
+scipy
+matplotlib
+schedulefree
+jupyter
+torchvision
