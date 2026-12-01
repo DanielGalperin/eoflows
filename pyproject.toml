@@ -8,12 +8,17 @@ version = "0.1.0"
 description = "Entropy-ordered normalizing flows: unsupervised discovery of ordered, orthogonal features"
 readme = "README.md"
 license = {text = "MIT"}
+authors = [{name = "Daniel Galperin"}]
 requires-python = ">=3.9"
 dependencies = ["torch>=2.0", "numpy", "scipy", "matplotlib", "schedulefree"]
 
 [project.optional-dependencies]
 notebooks = ["jupyter", "torchvision"]
 test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/DanielGalperin/eoflows"
+Paper = "https://arxiv.org/abs/2602.06940"
 
 [tool.setuptools.packages.find]
 where = ["src"]

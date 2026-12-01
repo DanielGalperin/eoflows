@@ -4,7 +4,8 @@ EOFlows learn a curved coordinate system for data, without supervision. Their co
 cross at right angles and are ranked by importance (manifold entropy), as in a non-linear PCA.
 
 * **Interactive introduction:** <https://danielgalperin.github.io/eoflows/> (source: [`docs/index.html`](docs/index.html))
-* **Paper:** *From Core to Detail: Unsupervised Disentanglement with Entropy-Ordered Flows* (link follows)
+* **Paper:** Daniel Galperin and Ullrich Köthe, *From Core to Detail: Unsupervised Disentanglement with Entropy-Ordered Flows*,
+  [arXiv:2602.06940](https://arxiv.org/abs/2602.06940)
 
 ## Install
 
@@ -53,4 +54,15 @@ X_core = eo.bottleneck(flow, X[:16], 1, order)       # reconstruction from the t
 
 ## Citation
 
-Follows with the paper.
+```bibtex
+@article{galperin2026eoflows,
+  title   = {From Core to Detail: Unsupervised Disentanglement with Entropy-Ordered Flows},
+  author  = {Galperin, Daniel and K{\"o}the, Ullrich},
+  journal = {arXiv preprint arXiv:2602.06940},
+  year    = {2026}
+}
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Copyright 2026 Daniel Galperin.
