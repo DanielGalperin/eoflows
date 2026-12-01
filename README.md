@@ -46,27 +46,29 @@ X_core = eo.bottleneck(flow, X[:16], 1, order)       # reconstruction from the t
 
 Everything else (architecture, optimizer, learning rate) can stay at its default. These two settings decide what the coordinates mean.
 
-**σ, the noise inflation (`sigma`).** Every training batch gets fresh Gaussian noise of standard deviation σ. A flow trained by maximum
-likelihood on finite data can raise its likelihood without bound by concentrating its density on the training points, and data on a
-lower-dimensional manifold have no density at all. The noise blurs every point into a ball of size σ, so the flow describes the data only
-at scales above σ. σ is therefore the resolution of the model, and it sets the **noise floor** `eo.noise_floor(sigma)`: coordinates whose
-entropy has levelled off at the floor describe noise (detail), those well above it describe structure (core).
+**σ, the noise inflation (`sigma`).** Every training batch gets fresh Gaussian noise of standard deviation σ. During training, the
+entropy of each latent slowly falls and converges to a minimum, at least to the **noise floor** `eo.noise_floor(sigma)`. If σ is too
+small, training does not converge well and some dimensions get stuck. In practice, there is a window between the largest and the smallest
+entropy a model can learn. It spans several orders of magnitude, enough for most kinds of data, but σ decides where it sits. Why exactly
+this happens is not yet understood, but the following recipe has proven reliable:
 
-* Scale the data first, so that typical values are of order one (for images, pixels in [0, 1]).
-* Set σ to the measurement noise, if you know it, or to the smallest difference you care about. The paper uses 0.05 for faces, the
-  MNIST notebook 0.1.
-* Too small: the flow fits individual samples, the held-out likelihood falls behind the training likelihood, and the features change from
-  seed to seed. Too large: structure finer than σ is lost, fewer coordinates rise above the floor, and curved structure is straightened
-  out (chapter "Noise inflation" of the interactive page).
-* Check: the entropy spectrum should level off at the noise floor. The coordinates clearly above it are the features resolved at this σ.
+1. Scale the data so that typical values are of order one (for images, pixels in [0, 1]).
+2. Start with σ as large as possible, train, and count how many latents end up clearly above the noise floor.
+3. Lower σ step by step (for example, halve it), train again, and check whether similar features are learned (`eo.metrics.stability_flows`).
 
-**λ, the orthogonality weight (`lam`).** The loss is `−log-likelihood + λ · Hadamard gap`. The Hadamard gap is zero exactly when the
-coordinate lines cross at right angles everywhere; λ sets how much likelihood the model may give up for that.
+For reference, the paper uses σ = 0.05 for faces, the MNIST notebook 0.1. Noise removes some curvature from the data, and structure finer
+than σ is lost. But it is a powerful bias against overfitting: without it, a flow trained by maximum likelihood on finite data concentrates
+its density on the training points. And much of the noise can be removed again after training, with the inference-time bottleneck
+(`eo.bottleneck`) or a Tweedie denoising step, so it is not as bad as it may seem.
 
-* λ = 0 is a plain normalizing flow: a good density model, but its coordinates are arbitrary and not reproducible.
-* λ = 1 is the default and the sweet spot on faces: the most reproducible and sparsest features, at a small cost in likelihood.
-  Already λ = 0.1 gives interpretable features with almost no cost in sample quality.
-* Large λ (10 and more) straightens the coordinate lines towards PCA, the linear limit, and the features become less useful.
+**λ, the orthogonality weight (`lam`).** The loss is `−log-likelihood + λ · Hadamard gap`, so λ trades expressivity against orthogonality.
+The Hadamard gap is zero exactly when the coordinate lines cross at right angles everywhere.
+
+* λ = 1 is the sweet spot: on CelebA it learns the most stable and the sparsest features.
+* Above 1, performance degrades drastically, and the expressivity of the model approaches that of PCA.
+* Lower values (for example 0.1) still give well-orthogonal, interpretable coordinates. Below about 0.01 the model becomes a plain
+  normalizing flow, and its coordinates are no longer interpretable.
+* Data on lower-dimensional manifolds, and training with a small σ, usually need a larger λ.
 * Check: train a second seed and compare the coordinates (`eo.metrics.stability_flows`). Coordinates that come back are the ones to trust.
 
 Known variables (for example class labels) can be given to the flow as a condition (`cond_dim`, notebook 04); the coordinates then

@@ -399,18 +399,22 @@ print(H[order], eo.noise_floor(0.05))                 # entropy spectrum: where 
 X_core = eo.bottleneck(flow, X, C, order)             # compressed and denoised data, from the top C coordinates</div></div>
   <div class="prose" style="margin-top: 14px">
     <p><b>The two knobs.</b> Architecture and optimizer can stay at their defaults; two settings decide what the coordinates mean.</p>
-    <p><span class="math">σ</span>, the <b>noise inflation</b>, is the resolution of the model (Chapter 6). First scale the data so that typical
-    values are of order one (pixels in [0, 1], say). Then set <span class="math">σ</span> to the measurement noise, if you know it, or to the
-    smallest difference you care about; we use 0.05 for the faces and 0.1 for handwritten digits. Too small, and the flow fits individual samples:
-    the held-out likelihood falls behind the training likelihood, and the features change from seed to seed. Too large, and structure finer than
-    <span class="math">σ</span> is lost, fewer coordinates rise above the noise floor, and curved structure is straightened out. A good
-    <span class="math">σ</span> gives an entropy spectrum that levels off at the noise floor; the coordinates clearly above it are the features
-    resolved at that noise level.</p>
-    <p><span class="math">λ</span>, the <b>orthogonality weight</b>, sets how much likelihood the model may give up for coordinates that cross at
-    right angles (Chapter 4). <span class="math">λ = 0</span> is a plain flow, a good density model with arbitrary coordinates.
-    <span class="math">λ = 1</span> is the default, and on faces it gives the most reproducible and sparsest features at a small cost in likelihood;
-    <span class="math">λ = 0.1</span> already gives interpretable features. Large values (10 and more) straighten the coordinates towards PCA.
-    To check a setting, train a second seed and compare the coordinates (Chapter 9): those that come back are the ones to trust.</p>
+    <p><span class="math">σ</span>, the <b>noise inflation</b> (Chapter 6). During training, the entropy of each coordinate slowly falls and converges to
+    a minimum, at least to the noise floor. If <span class="math">σ</span> is too small, training does not converge well and some coordinates get stuck:
+    in practice there is a window between the largest and the smallest entropy a model can learn. It spans several orders of magnitude, enough for most
+    kinds of data, but <span class="math">σ</span> decides where it sits. Why exactly this happens is not yet understood, but a simple recipe has proven
+    reliable. Scale the data so that typical values are of order one (pixels in [0, 1], say). Start with <span class="math">σ</span> as large as
+    possible, train, and count how many coordinates end up clearly above the noise floor. Then lower <span class="math">σ</span> step by step (halve
+    it, for example), train again, and check whether similar features are learned. For reference, we use 0.05 for the faces and 0.1 for handwritten
+    digits. Noise removes some curvature, and structure finer than <span class="math">σ</span> is lost. But it is a powerful bias against
+    overfitting, and much of it can be removed again after training, with the bottleneck (Chapter 8) or a Tweedie denoising step, so it is not as bad
+    as it may seem.</p>
+    <p><span class="math">λ</span>, the <b>orthogonality weight</b> (Chapter 4), trades expressivity against orthogonality.
+    <span class="math">λ = 1</span> is the sweet spot: on faces it learns the most stable and the sparsest features. Above 1, performance degrades
+    drastically and the model's expressivity approaches that of PCA. Lower values, such as 0.1, still give well-orthogonal, interpretable coordinates,
+    but below about 0.01 the model becomes a plain normalizing flow and its coordinates are no longer interpretable. Data on lower-dimensional manifolds,
+    and training with a small <span class="math">σ</span>, usually need a larger <span class="math">λ</span>. To check a setting, train a second seed
+    and compare the coordinates (Chapter 9): those that come back are the ones to trust.</p>
     <p><b>Notebooks.</b> 01 a first EOFlow in two dimensions · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor ·
     04 a conditional EOFlow on handwritten digits · 05 your own data: spectra with hidden physical parameters · 06 the stability protocol.</p>
     <p><b>Limits.</b> A flow maps a Gaussian onto the data, so data with holes or several separate clusters (different topology) are fitted only
