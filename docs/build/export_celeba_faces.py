@@ -46,13 +46,13 @@ rgba = lambda a: np.concatenate([a, np.full(a.shape[:2] + (1,), 255, np.uint8)],
 Image.fromarray(np.concatenate([rgba(top), gap, rgba(bot)], 0), "RGBA").save(os.path.join(OUT, "celeba_samples.png"))
 
 # ---------------- entropy spectra (sorted), log-spaced ranks, plus PCA of the noise-inflated data
-ranks = np.unique(np.round(np.logspace(0, math.log10(2352), 260)).astype(int))
+ranks = np.arange(1, 2353)                                       # every coordinate
 spectra = {}
 for lam, name in MODELS.items():
     f = load(name)
-    _, order, H = eo.entropy_order(f, Xn[:64].to(dev), batch_size=8)
+    _, order, H = eo.entropy_order(f, Xn[:256].to(dev), batch_size=8)     # 256 held-out images
     Hs = torch.sort(H.cpu(), descending=True).values.numpy()
-    spectra[lam] = [round(float(Hs[r - 1]), 4) for r in ranks]
+    spectra[lam] = [round(float(Hs[r - 1]), 3) for r in ranks]
     print("lambda", lam, "H[0] %.2f H[99] %.2f H[-1] %.2f" % (Hs[0], Hs[99], Hs[-1]), round(time.time() - t0), "s", flush=True)
     if lam == "1":
         f1, order1, H1 = f, order, H
@@ -61,7 +61,7 @@ for lam, name in MODELS.items():
 Xtn = Xtr + SIG * torch.randn(Xtr.shape, generator=g)
 ev = torch.linalg.eigvalsh(torch.cov(Xtn.t().double())).flip(0).clamp_min(1e-12)
 Hp = (0.5 * torch.log(2 * math.pi * math.e * ev)).numpy()
-spectra["pca"] = [round(float(Hp[r - 1]), 4) for r in ranks]
+spectra["pca"] = [round(float(Hp[r - 1]), 3) for r in ranks]
 json.dump({"ranks": ranks.tolist(), "spectra": spectra, "floor": round(eo.noise_floor(SIG), 4), "sigma": SIG},
           open(os.path.join(OUT, "celeba_spectra.json"), "w"))
 
