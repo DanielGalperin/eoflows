@@ -313,31 +313,32 @@ footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px; fon
   <div class="prose">
     <h3>Archetypes</h3>
     <p>What does a coordinate do? Set it to a value <span class="math">z<sub>i</sub></span>, keep all others at zero, and decode. The viewer below holds
-    the 200 highest-entropy coordinates of the <span class="math">λ = 1</span> model. Click a difference image in the grid to select a coordinate: the
+    the 200 highest-entropy coordinates of the <span class="math">λ = 1</span> model, and, for comparison, the first 200 principal components of the same
+    faces (tab "PCA"). Click a difference image in the grid to select a coordinate: the
     face on the left moves along its coordinate line from <span class="math">z<sub>i</sub> = −4</span> to <span class="math">+4</span>, and the image
     next to it shows what changes (red: brighter at <span class="math">+4</span>, blue: darker). Small changes are easier to see with a larger
-    <b>amount</b>, which multiplies each pixel's change from the mean face, <span class="math">x(0) + a·(x(z<sub>i</sub>) − x(0))</span>. The leading coordinates change the face as a whole: skin tone and
+    <b>amount</b>, which multiplies each pixel's change from the mean face, <span class="math">x(0) + a·(x(z<sub>i</sub>) − x(0))</span>. The <span class="math">z<sub>i</sub></span> slider follows the animation; drag it to stop at any value. The leading coordinates change the face as a whole: skin tone and
     brightness, light from one side, the background, hair and gender, a smile, the colour of the light. Further down the ranking the changes become
     local (eyes, mouth, glasses), then generic patterns.</p>
   </div>
   <div class="imgfig" id="travFig">
     <div class="trav-top">
-      <div class="trav-cell"><canvas id="travAnim" width="224" height="224"></canvas><div class="caption" id="travZ">z = 0</div></div>
+      <div class="trav-cell"><canvas id="travAnim" width="224" height="224"></canvas><div class="caption" id="travZ">x(z)</div></div>
       <div class="trav-cell"><canvas id="travDiff" width="224" height="224"></canvas><div class="caption" id="travDiffCap">difference</div></div>
       <div class="panel trav-ctl">
+        <div class="row"><div class="seg" id="travSet"><button data-v="eof" aria-pressed="true">EOFlow (λ = 1)</button><button data-v="pca" aria-pressed="false">PCA</button></div></div>
         <div class="title" id="travTitle">coordinate 1</div>
         <div class="row"><button class="play" id="travPrev" aria-label="previous coordinate">◀</button>
           <input type="number" id="travRank" min="1" max="200" value="1" style="width: 4.5em"><button class="play" id="travNext" aria-label="next coordinate">▶</button>
           <button class="play" id="travPlay">Pause</button></div>
+        <div class="row"><span style="min-width: 5.5em">z<sub>i</sub></span><input type="range" id="travZs" min="-4" max="4" step="0.05" value="0"><span id="travZsVal" style="min-width: 2.5em">0.0</span></div>
         <div class="row"><span style="min-width: 5.5em">amount a</span><input type="range" id="travAmp" min="1" max="8" step="0.5" value="1"><span id="travAmpVal" style="min-width: 2em">1×</span></div>
         <div class="row"><span style="min-width: 5.5em">speed</span><input type="range" id="travSpeed" min="0.25" max="3" step="0.25" value="1"><span id="travSpeedVal" style="min-width: 2em">1×</span></div>
         <p class="caption" id="travInfo"></p>
       </div>
     </div>
     <canvas id="travGrid" style="display: block; margin: 16px auto 0; cursor: pointer; max-width: 100%"></canvas>
-    <p class="caption" style="max-width: 896px; margin: 8px auto 0">The 200 highest-entropy coordinates of an EOFlow on faces (λ = 1, seed 103), in reading
-    order, each as the difference between z<sub>i</sub> = +4 and −4 (scaled per coordinate; grey: no change). The faces are decoded at
-    z<sub>i</sub> = −4, −3, …, +4 and blended in between.</p>
+    <p class="caption" id="travGridCap" style="max-width: 896px; margin: 8px auto 0"></p>
   </div>
 </section>
 
@@ -858,27 +859,42 @@ function drawSpec() {
   }
 }
 
-// ------------------------------------------------------------------ chapter 7: archetype viewer (top 200 coordinates, lambda = 1)
-// data from assets/celeba_traversals.js (docs/build/export_celeba_faces.py): atlas rows = coordinates by entropy, columns = faces at z = -4 ... +4
+// ------------------------------------------------------------------ chapter 7: archetype viewer (top 200 coordinates, EOFlow lambda = 1 or PCA)
+// data from assets/celeba_traversals.js (docs/build/export_celeba_faces.py).  EOFlow: atlas rows = coordinates by entropy, columns = decoded
+// faces at z = -4 ... +4 (blended in between).  PCA: row 0 = mean face, row i + 1 = component c_i = 4 sqrt(lambda_i) u_i stored as
+// 0.5 + c / (2 m_i); the face at z is mean + z / 4 c_i (exact, PCA is linear).
 const TRAV = window.EO_TRAV;
-const TV = { pix: null, k: 0, amp: 1, speed: 1, playing: true, phase: 0, last: null, visible: false, raf: null };
+const TV = { set: 'eof', pix: {}, k: 0, amp: 1, speed: 1, playing: true, phase: 0, last: null, visible: false, raf: null };
 const NF = TRAV.z.length, TK = TRAV.entropy.length, GCOL = 16, GS = 2;
-function travFrame(k, z) {                              // RGB float frame of coordinate k at latent value z, blended between stored frames
-  const f = Math.min(NF - 1.0001, Math.max(0, z - TRAV.z[0])), i0 = Math.floor(f), t = f - i0, out = new Float32Array(28 * 28 * 3);
-  const W = NF * 28, P = TV.pix;
+const TSET = {
+  eof: { name: 'coordinate', entropy: TRAV.entropy,
+         cap: 'The 200 highest-entropy coordinates of an EOFlow on faces (λ = 1, seed 103), in reading order, each as the difference between ' +
+              'z = +4 and −4 (scaled per coordinate; grey: no change). The faces are decoded at z = −4, −3, …, +4 and blended in between.' },
+  pca: { name: 'principal component', entropy: TRAV.pca.entropy,
+         cap: 'The first 200 principal components of the noise-inflated faces, in reading order, each as the difference between +4 and −4 ' +
+              'standard deviations (scaled per component). A component adds the same pattern to every face: the change is linear.' } };
+function travFrame(k, z) {                              // RGB frame (0..255, not clipped) of coordinate k at latent value z
+  const out = new Float32Array(28 * 28 * 3);
+  if (TV.set === 'pca') {
+    const P = TV.pix.pca, m = TRAV.pca.scale[k], w = z / 4;
+    for (let j = 0; j < 784; j++) for (let c = 0; c < 3; c++)
+      out[j * 3 + c] = P[j * 4 + c] + w * (P[((k + 1) * 784 + j) * 4 + c] / 255 - 0.5) * 2 * m * 255;
+    return out;
+  }
+  const f = Math.min(NF - 1.0001, Math.max(0, z - TRAV.z[0])), i0 = Math.floor(f), t = f - i0, W = NF * 28, P = TV.pix.eof;
   for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) for (let c = 0; c < 3; c++) {
     const a = P[((k * 28 + y) * W + i0 * 28 + x) * 4 + c], b = P[((k * 28 + y) * W + (i0 + 1) * 28 + x) * 4 + c];
     out[(y * 28 + x) * 3 + c] = (1 - t) * a + t * b;
   }
   return out;
 }
-function travDiff(k, A) {                               // 0.5 + d / (2 max|d|), d = x(+A) - x(-A)
-  const p = travFrame(k, A), m = travFrame(k, -A), d = new Float32Array(p.length); let mx = 1e-6;
+function travDiff(k) {                                  // 0.5 + d / (2 max|d|), d = x(+4) - x(-4)
+  const p = travFrame(k, 4), m = travFrame(k, -4), d = new Float32Array(p.length); let mx = 1e-6;
   for (let i = 0; i < d.length; i++) { d[i] = p[i] - m[i]; mx = Math.max(mx, Math.abs(d[i])); }
   for (let i = 0; i < d.length; i++) d[i] = 255 * (0.5 + d[i] / (2 * mx));
   return d;
 }
-function travPut(ctx, rgb, x0, y0, scale) {            // nearest-neighbour upscaling of a 28 x 28 RGB image
+function travPut(ctx, rgb, x0, y0, scale) {            // nearest-neighbour upscaling of a 28 x 28 RGB image (ImageData clamps to 0..255)
   const img = ctx.createImageData(28 * scale, 28 * scale);
   for (let y = 0; y < 28 * scale; y++) for (let x = 0; x < 28 * scale; x++) {
     const s = ((y / scale | 0) * 28 + (x / scale | 0)) * 3, o = (y * 28 * scale + x) * 4;
@@ -890,26 +906,30 @@ function travDrawGrid() {
   const cv = $('travGrid'), rows = Math.ceil(TK / GCOL), cell = 28 * GS + 2;
   cv.width = GCOL * cell; cv.height = rows * cell; cv.style.width = cv.width + 'px';
   const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height);
-  for (let k = 0; k < TK; k++) travPut(ctx, travDiff(k, 4), (k % GCOL) * cell + 1, Math.floor(k / GCOL) * cell + 1, GS);
+  for (let k = 0; k < TK; k++) travPut(ctx, travDiff(k), (k % GCOL) * cell + 1, Math.floor(k / GCOL) * cell + 1, GS);
   ctx.strokeStyle = col['text-primary']; ctx.lineWidth = 2;
   ctx.strokeRect((TV.k % GCOL) * cell + 1, Math.floor(TV.k / GCOL) * cell + 1, cell - 2, cell - 2);
 }
-function travSelect(k) {
+function travSelect(k, grid = true) {
+  const S = TSET[TV.set];
   TV.k = Math.max(0, Math.min(TK - 1, k)); $('travRank').value = TV.k + 1;
-  $('travTitle').textContent = `coordinate ${TV.k + 1} of ${TK} (by entropy)`;
-  $('travInfo').textContent = `Manifold entropy H = ${TRAV.entropy[TV.k].toFixed(2)} nats (noise floor ${SPEC.floor.toFixed(2)}).`;
-  travPut($('travDiff').getContext('2d'), travDiff(TV.k, 4), 0, 0, 8);
+  $('travTitle').textContent = `${S.name} ${TV.k + 1} of ${TK} (by entropy)`;
+  $('travInfo').textContent = `${TV.set === 'pca' ? 'Entropy ½ log 2πe λ' : 'Manifold entropy H'} = ${S.entropy[TV.k].toFixed(2)} nats (noise floor ${SPEC.floor.toFixed(2)}).`;
+  travPut($('travDiff').getContext('2d'), travDiff(TV.k), 0, 0, 8);
   $('travDiffCap').textContent = 'difference x(+4) − x(−4)';
-  travDrawGrid(); travDrawAnim();
+  $('travGridCap').textContent = S.cap;
+  if (grid) travDrawGrid();
+  travDrawAnim();
 }
 function travDrawAnim() {
   const z = 4 * Math.sin(TV.phase), x = travFrame(TV.k, z);
-  if (TV.amp !== 1) {                                  // amplify each pixel's change from the mean face x(0); clipped for display only
+  if (TV.amp !== 1) {                                  // amplify each pixel's change from the mean face x(0)
     const x0 = travFrame(TV.k, 0);
-    for (let i = 0; i < x.length; i++) x[i] = Math.min(255, Math.max(0, x0[i] + TV.amp * (x[i] - x0[i])));
+    for (let i = 0; i < x.length; i++) x[i] = x0[i] + TV.amp * (x[i] - x0[i]);
   }
   travPut($('travAnim').getContext('2d'), x, 0, 0, 8);
-  $('travZ').textContent = `z = ${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}`;
+  $('travZ').textContent = `x(z), z = ${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}` + (TV.amp !== 1 ? `, amount ${TV.amp}×` : '');
+  $('travZs').value = z; $('travZsVal').textContent = (z >= 0 ? '+' : '−') + Math.abs(z).toFixed(1);
 }
 function travLoop(now) {
   if (TV.last !== null && TV.playing) TV.phase += (now - TV.last) / 1000 * TV.speed * 2 * Math.PI / 3;   // one period in 3 s at speed 1
@@ -917,23 +937,36 @@ function travLoop(now) {
   TV.raf = TV.visible && TV.playing ? requestAnimationFrame(travLoop) : null;
   if (!TV.raf) TV.last = null;
 }
-function travKick() { if (TV.pix && TV.visible && TV.playing && !TV.raf) TV.raf = requestAnimationFrame(travLoop); }
-const TRAV_IMG = new Image();
-function travInit() {
-  const im = TRAV_IMG, c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
-  const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0); TV.pix = ctx.getImageData(0, 0, c.width, c.height).data;
-  travSelect(0); travKick();
+function travKick() { if (TV.pix.eof && TV.pix.pca && TV.visible && TV.playing && !TV.raf) TV.raf = requestAnimationFrame(travLoop); }
+function travSetPlaying(on) { TV.playing = on; $('travPlay').textContent = on ? 'Pause' : 'Play'; travKick(); }
+function travLoad(key, url) {                          // data URLs: readable also when the page is opened from disk
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0); TV.pix[key] = ctx.getImageData(0, 0, c.width, c.height).data;
+    if (TV.pix.eof && TV.pix.pca) { travSelect(0); travKick(); }
+  };
+  im.src = url;
 }
-TRAV_IMG.onload = travInit; TRAV_IMG.src = TRAV.png;          // a data URL: readable also when the page is opened from disk
+travLoad('eof', TRAV.png); travLoad('pca', TRAV.pca.png);
 new IntersectionObserver(es => { TV.visible = es[0].isIntersecting; travKick(); }).observe($('travFig'));
 $('travGrid').addEventListener('click', e => { const r = $('travGrid').getBoundingClientRect(), cell = (28 * GS + 2) * r.width / $('travGrid').width;
   const k = Math.floor((e.clientY - r.top) / cell) * GCOL + Math.floor((e.clientX - r.left) / cell); if (k < TK) travSelect(k); });
 $('travPrev').addEventListener('click', () => travSelect(TV.k - 1));
 $('travNext').addEventListener('click', () => travSelect(TV.k + 1));
 $('travRank').addEventListener('change', e => travSelect((+e.target.value || 1) - 1));
-$('travPlay').addEventListener('click', () => { TV.playing = !TV.playing; $('travPlay').textContent = TV.playing ? 'Pause' : 'Play'; travKick(); });
+$('travPlay').addEventListener('click', () => travSetPlaying(!TV.playing));
+$('travZs').addEventListener('input', e => {             // set z directly: pauses the animation
+  if (TV.playing) travSetPlaying(false);
+  const z = +e.target.value, ph = ((TV.phase % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), falling = ph > Math.PI / 2 && ph < 3 * Math.PI / 2;
+  TV.phase = falling ? Math.PI - Math.asin(z / 4) : Math.asin(z / 4);   // keep the direction of motion when playing resumes
+  travDrawAnim();
+});
 $('travAmp').addEventListener('input', e => { TV.amp = +e.target.value; $('travAmpVal').textContent = TV.amp + '×'; travDrawAnim(); });
 $('travSpeed').addEventListener('input', e => { TV.speed = +e.target.value; $('travSpeedVal').textContent = TV.speed + '×'; });
+for (const b of $('travSet').children) b.addEventListener('click', () => {
+  TV.set = b.dataset.v; for (const c of $('travSet').children) c.setAttribute('aria-pressed', c === b); travSelect(TV.k);
+});
 
 // ------------------------------------------------------------------ show switches
 const REDRAW = { showPolar: () => drawPolarFig(), showRot: () => drawRot(), showLam: () => drawLam() };
