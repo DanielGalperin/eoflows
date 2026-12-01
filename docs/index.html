@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EOFlows: an interactive introduction</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #fcfcfb; --surface-2: #f0efec; --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #77766f;
+  --rule: #dddcd6; --series-1: #eb6834; --series-2: #6250d6; --neutral: #8a8984; --accent: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #1a1a19; --surface-2: #262624; --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f;
+    --rule: #3a3a37; --series-1: #d95926; --series-2: #9085e9; --neutral: #8a8984; --accent: #3987e5;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #1a1a19; --surface-2: #262624; --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f;
+  --rule: #3a3a37; --series-1: #d95926; --series-2: #9085e9; --neutral: #8a8984; --accent: #3987e5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-1); color: var(--text-primary); font: 17px/1.62 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+nav, .panel, .caption, h1, h2, h3, .kicker, .hero p.sub, footer, .todo { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+nav { position: sticky; top: 0; z-index: 10; display: flex; gap: 22px; align-items: center; padding: 9px 28px;
+      background: color-mix(in srgb, var(--surface-1) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule); font-size: 14px; }
+nav b { font-size: 16px; margin-right: auto; }
+nav a { color: var(--text-secondary); text-decoration: none; }
+nav a:hover { color: var(--text-primary); }
+a { color: var(--accent); }
+/* hero */
+.hero { position: relative; height: 380px; overflow: hidden; border-bottom: 1px solid var(--rule); }
+.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero .text { position: relative; max-width: 1100px; margin: 0 auto; padding: 64px 28px; pointer-events: none; }
+.hero h1 { font-size: 44px; line-height: 1.1; margin: 0 0 14px; font-weight: 700; letter-spacing: -0.01em; max-width: 500px; }
+.hero p.sub { font-size: 18px; color: var(--text-secondary); max-width: 460px; margin: 0; }
+.hero .text > * { text-shadow: 0 0 12px var(--surface-1), 0 0 4px var(--surface-1); }
+/* article: a reading column, wider figures */
+main { max-width: 1100px; margin: 0 auto; padding: 8px 28px 40px; }
+section { margin: 44px 0 0; }
+.prose { max-width: 700px; margin: 0 auto; }
+.prose p { margin: 0 0 14px; }
+.kicker { font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); margin: 0 0 4px; }
+h2 { font-size: 27px; line-height: 1.2; margin: 0 0 12px; font-weight: 650; }
+h3 { font-size: 18px; margin: 22px 0 8px; font-weight: 650; }
+.math { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; white-space: nowrap; }
+.eq { text-align: center; margin: 6px 0 14px; }
+.callout { border-left: 3px solid var(--rule); padding: 2px 0 2px 16px; color: var(--text-secondary); margin: 14px 0; }
+/* figure: plot left, panel right */
+figure.fig { margin: 18px 0 22px; display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 1fr); gap: 22px; align-items: start;
+             padding: 16px; background: var(--surface-2); border-radius: 12px; }
+.plot { position: relative; }
+.plot canvas.main { width: 100%; aspect-ratio: 22 / 15; border-radius: 8px; display: block; background: var(--surface-1); touch-action: none; }
+.panel { font-size: 14px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 12px; }
+.panel .title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.row input[type=range] { flex: 1 1 140px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13.5px; padding: 5px 14px; border: 0; border-right: 1px solid var(--rule); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+button.play { font: inherit; font-size: 13.5px; padding: 5px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.caption { font-size: 13px; color: var(--text-muted); line-height: 1.45; margin: 0; }
+.legend { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 18px; height: 3px; border-radius: 2px; display: inline-block; flex: none; }
+.swd { width: 18px; height: 0; border-top: 2px dashed var(--text-primary); display: inline-block; flex: none; }
+.mini canvas { width: 100%; height: 104px; display: block; }
+.widget iframe { width: 100%; height: 860px; border: 0; border-radius: 12px; background: var(--surface-1); outline: 1px solid var(--rule); margin: 16px 0 6px; }
+.imgfig { margin: 18px 0 22px; padding: 16px; background: var(--surface-2); border-radius: 12px; }
+.imgfig img { image-rendering: pixelated; display: block; max-width: 100%; border-radius: 4px; }
+.imgcols { display: grid; gap: 4px; font-size: 12.5px; color: var(--text-secondary); text-align: center; font-family: system-ui, sans-serif; }
+.code { background: var(--surface-2); border-radius: 10px; padding: 14px 18px; font: 13.5px/1.5 ui-monospace, "SFMono-Regular", Menlo, monospace; overflow-x: auto; white-space: pre; }
+.todo { max-width: 700px; margin: 48px auto 0; background: var(--surface-2); border-radius: 10px; padding: 16px 22px; font-size: 15px; }
+.todo h3 { margin: 0 0 6px; font-size: 16px; }
+.todo ol { margin: 0; padding-left: 20px; }
+footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px; font-size: 14px; color: var(--text-muted); text-align: center; }
+@media (max-width: 880px) {
+  figure.fig { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 34px; }
+}
+</style>
+</head>
+<body class="viz-root">
+<nav><b>EOFlows</b><a href="#ch1">Flows</a><a href="#ch2">Coordinate lines</a><a href="#ch3">Ambiguity</a><a href="#ch4">Orthogonality</a><a href="#ch5">PCA</a><a href="#ch6">Entropy</a><a href="#ch7">Bottleneck</a><a href="#ch8">Noise</a><a href="#ch9">Stability</a><a href="#ch10">Use it</a>
+  <a href="https://github.com/DanielGalperin/eoflows">GitHub</a></nav>
+
+<header class="hero">
+  <canvas id="hero"></canvas>
+  <div class="text">
+    <h1>Find the coordinates your data was made of</h1>
+    <p class="sub">An interactive introduction to entropy-ordered normalizing flows: neural networks that learn a curved coordinate system for data,
+    with coordinates that cross at right angles and are ranked by importance.</p>
+  </div>
+</header>
+
+<main>
+<section class="prose">
+  <p>Most data has fewer underlying causes than numbers. A photo of a face has thousands of pixels, but it is shaped by a much shorter list of
+  things: the pose, the lighting, the expression, the hair. A cloud of measurements may be driven by a few hidden parameters.
+  Finding these underlying coordinates <em>without being told what they are</em> is the goal of unsupervised feature discovery.</p>
+  <p>This page explains one way to do it, <b>entropy-ordered flows (EOFlows)</b>, from the ground up. The running example is the simplest curved
+  distribution there is: a Gaussian blob in <b>polar coordinates</b>, spread a little in radius and a lot in angle, which bends it into an arc.
+  Here we know the true coordinates, radius and angle, so we can see exactly what a good coordinate system looks like.</p>
+</section>
+
+<section id="ch1">
+  <div class="prose">
+    <p class="kicker">Chapter 1</p>
+    <h2>What is a normalizing flow?</h2>
+    <p>A normalizing flow is a neural network that can be run in both directions. Forwards, it turns a data point <span class="math">x</span> into a code
+    <span class="math">z = f(x)</span>. Backwards, the <em>decoder</em> turns any code into a data point, <span class="math">x = g(z)</span>, with
+    <span class="math">g = f⁻¹</span>. Nothing is lost on the way: every data point has exactly one code, and every code exactly one data point.
+    The codes follow a standard Gaussian, a round cloud with a plain Cartesian grid.</p>
+    <p>For the arc, the decoder is the polar map: <span class="math">z₁</span> sets the radius and <span class="math">z₂</span> the angle. In the figure,
+    the spread of both grows from tiny to full. With a tiny spread the arc is so short that its curvature is invisible, and the decoder only stretches the
+    Cartesian grid (we zoom in so that every stage has the same size). As the spread grows, the same polar map bends the grid, and every frame is an
+    exact push-forward of the Gaussian, density included. Training maximizes the likelihood of the data, which an invertible
+    <span class="math">f</span> gives exactly: <span class="math">p(x) = p<sub>z</sub>(f(x))·|det ∂f/∂x|</span>.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvPolar"></canvas></div>
+    <div class="panel">
+      <div class="title">From a Cartesian grid to polar coordinates</div>
+      <div class="row"><button class="play" id="polarPlay">Play</button><input type="range" id="polarT" min="0" max="1" step="0.001" value="1"></div>
+      <div class="row" style="justify-content: space-between; margin-top: -8px"><span>tiny spread</span><span>full spread</span></div>
+<div class="row"><span>show</span><div class="seg show" id="showPolar"><button data-v="both" aria-pressed="true">both</button><button data-v="grid">grid</button><button data-v="density">density</button></div></div>
+      <label class="row"><input type="checkbox" id="polarSamples" checked> samples from the distribution</label>
+      <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>lines of z₁: the radius changes</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>lines of z₂: the angle changes</span></div>
+      <p class="caption" id="polarCap"></p>
+      <p class="caption">Hover over the plot to see the two tangent vectors at a point.</p>
+    </div>
+  </figure>
+</section>
+
+<section id="ch2">
+  <div class="prose">
+    <p class="kicker">Chapter 2</p>
+    <h2>Coordinate lines</h2>
+    <p>The decoder bends the latent grid into <b>coordinate lines</b> in data space: lines along which only <span class="math">z₁</span> changes (here,
+    rays of constant angle) and lines along which only <span class="math">z₂</span> changes (arcs of constant radius). Every data point sits on
+    exactly one line of each family, and its code says which. Where two lines cross, their directions are the tangent vectors
+    <span class="math">J₁ = ∂g/∂z₁</span> and <span class="math">J₂ = ∂g/∂z₂</span>, the columns of the decoder's Jacobian (hover over the figure above).</p>
+    <p>The lines and the density are tied together. A small latent cell carries a fixed amount of probability, which in data space is spread over the
+    curved cell between neighbouring lines, of area <span class="math">|det J|</span>. Hence <span class="math">p(x) = p<sub>z</sub>(z) / |det J(z)|</span>:
+    on the inside of the arc the cells are smaller, so the density is higher. Try it yourself: drag the grid points or their handles, and watch the
+    density follow.</p>
+  </div>
+  <div class="widget"><iframe src="widgets/draw_flow.html?preset=polar&amp;nodes=5&amp;embed=1" title="Draw your own flow" loading="lazy"></iframe></div>
+</section>
+
+<section id="ch3">
+  <div class="prose">
+    <p class="kicker">Chapter 3</p>
+    <h2>Many flows fit equally well</h2>
+    <p>The standard Gaussian is perfectly round: rotate it, and it is still the same distribution. So if a decoder <span class="math">g</span> fits the
+    data, so does <span class="math">g(Rz)</span> for every rotation <span class="math">R</span> of the latents, with exactly the same distribution and
+    exactly the same likelihood. Turn the dial: the density cannot move, but the coordinate lines turn into a different coordinate system at every
+    angle. At 45°, each line mixes radius and angle and winds diagonally across the arc.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvRot"></canvas></div>
+    <div class="panel">
+      <div class="title">Rotating the latents of the polar map</div>
+      <div class="row"><input type="range" id="rotT" min="0" max="180" step="1" value="0"><span id="rotVal" style="min-width:2.6em">0°</span></div>
+      <div class="row"><span>show</span><div class="seg show" id="showRot"><button data-v="both" aria-pressed="true">both</button><button data-v="grid">grid</button><button data-v="density">density</button></div></div>
+      <div class="mini"><div class="caption">Likelihood: the same at every angle</div><canvas id="rotNll"></canvas></div>
+      <div class="mini"><div class="caption">Hadamard gap L<sub>H</sub>/D (Chapter 4)</div><canvas id="rotLh"></canvas></div>
+    </div>
+  </figure>
+  <div class="prose">
+    <p class="callout">Likelihood alone therefore cannot tell which coordinates are right. This is the core of a well-known impossibility result for
+    unsupervised disentanglement: without an extra preference (an <em>inductive bias</em>) there is no reason to prefer radius and angle over any of
+    their rotations.</p>
+  </div>
+</section>
+
+<section id="ch4">
+  <div class="prose">
+    <p class="kicker">Chapter 4</p>
+    <h2>Orthogonality as an inductive bias</h2>
+    <p>EOFlows prefer coordinate lines that cross at right angles. Orthogonal coordinates are what we usually call natural coordinates: radius and
+    angle for an arc, latitude and longitude on a sphere. Moving along one of them changes nothing along the others, at least locally.</p>
+    <p>At every point, the two tangents <span class="math">J₁, J₂</span> span a parallelogram, the actual cell of the grid, of area
+    <span class="math">|det J|</span>. Had the lines crossed at right angles, the cell would be a box of area <span class="math">‖J₁‖·‖J₂‖</span>.
+    The box is never smaller, and the log of the ratio is the local <b>Hadamard gap</b>. Its average,</p>
+    <p class="eq math">L<sub>H</sub> = E[ log ‖J₁‖ + log ‖J₂‖ − log |det J| ] ≥ 0,</p>
+    <p>is zero exactly when the lines are orthogonal everywhere. For the rotated polar maps above it is zero only at 0° and 90°: radius and angle, in either
+    order. Adding <span class="math">λ·L<sub>H</sub></span> to the likelihood loss therefore breaks the tie: this is the EOFlow objective.</p>
+    <h3>Learned from data</h3>
+    <p>For real data there is no formula, and the flow has to learn its coordinates. Below, flows are trained on two moons with and without the
+    penalty. All three fit the density almost perfectly, within a few thousandths of a nat per dimension of the exact likelihood of the data, so what
+    differs is only the coordinate system. Without the penalty (<span class="math">λ = 0</span>) the lines tangle: the flow fits the density, but its
+    coordinates mean nothing in particular. With it, one family of lines follows the moons and the other crosses them, and the Hadamard gap drops
+    by two orders of magnitude at almost no cost in likelihood. Hover over the plot to see the two tangents at a point.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvLam"></canvas></div>
+    <div class="panel">
+      <div class="title">Flows trained on two moons</div>
+      <div class="row"><span>penalty λ</span><div class="seg" id="lamSeg">
+        <button data-k="0">0</button><button data-k="0.1">0.1</button><button data-k="1" aria-pressed="true">1</button></div></div>
+      <div class="row"><span>show</span><div class="seg show" id="showLam"><button data-v="both" aria-pressed="true">both</button><button data-v="grid">grid</button><button data-v="density">density</button></div></div>
+      <div class="mini"><div class="caption">Negative log-likelihood per dimension (lower is better)</div><canvas id="lamNll"></canvas></div>
+      <div class="mini"><div class="caption">Hadamard gap L<sub>H</sub>/D</div><canvas id="lamLh"></canvas></div>
+      <p class="caption" id="lamCap"></p>
+    </div>
+  </figure>
+</section>
+
+<section id="ch5">
+  <div class="prose">
+    <p class="kicker">Chapter 5</p>
+    <h2>The linear limit is PCA</h2>
+    <p>Shrink the spread of the arc again. It turns into an ordinary, elongated Gaussian, and the polar coordinates turn into straight, orthogonal lines
+    along its <b>principal axes</b> (dashed). This is no coincidence: for a linear flow, the only orthogonal coordinate system that fits a Gaussian is
+    that of its principal axes, and EOFlows provably recover <b>principal component analysis</b>, with the entropy of each coordinate equal to the log of
+    its standard deviation up to a constant. Grow the spread, and the principal axes stay straight and cut across the arc, while the polar
+    coordinates bend with it. EOFlows keep both properties, orthogonal like PCA but free to curve: a non-linear generalization of PCA.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvPca"></canvas></div>
+    <div class="panel">
+      <div class="title">Principal axes against polar coordinates</div>
+      <div class="row"><input type="range" id="pcaT" min="0" max="1" step="0.001" value="0.05"></div>
+      <div class="row" style="justify-content: space-between; margin-top: -8px"><span>tiny spread</span><span>full spread</span></div>
+      <div class="row"><span>show</span><div class="seg show" id="showPca"><button data-v="both" aria-pressed="true">both</button><button data-v="grid">grid</button><button data-v="density">density</button></div></div>
+      <div class="legend"><span><i class="swd"></i>principal axes (±2 standard deviations)</span>
+        <span><i class="sw" style="background:var(--series-1)"></i>lines of z₁ (radius)</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>lines of z₂ (angle)</span></div>
+    </div>
+  </figure>
+</section>
+
+<section id="ch6">
+  <div class="prose">
+    <p class="kicker">Chapter 6</p>
+    <h2>Entropy ordering: core and detail</h2>
+    <p>Orthogonal coordinates can be ranked. The <b>manifold entropy</b> of coordinate <span class="math">i</span>,</p>
+    <p class="eq math">H<sub>i</sub> = E[ −log p(z<sub>i</sub>) ] + E[ log ‖J<sub>i</sub>‖ ],</p>
+    <p>measures how much of the spread of the data the coordinate carries: the entropy of the latent plus the average log-length of its tangent. For a linear
+    flow it is the log of the standard deviation along that direction (plus a constant), so ranking by entropy generalizes ranking principal components by
+    explained variance. And because <span class="math">L<sub>H</sub> = 0</span> for orthogonal coordinates, the entropies of all coordinates add up exactly to
+    the entropy of the data: each coordinate gets its own, non-overlapping share.</p>
+    <p>For the arc, the angle carries far more spread than the radius: it is the <b>core</b>, the radius is <b>detail</b>. Make the arc narrower in angle
+    and the order flips once it is thinner along the arc than across. Keeping only the top coordinate is an <b>inference-time bottleneck</b>: set the
+    detail coordinates to zero and decode. Every point slides along its detail line onto the <em>core manifold</em>, here the central arc. Nothing has
+    to be retrained, and the bottleneck size can be chosen after training.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvEnt"></canvas></div>
+    <div class="panel">
+      <div class="title">Ranking the coordinates of the arc</div>
+      <div class="row"><span>angular spread</span><input type="range" id="entSp" min="0.05" max="0.36" step="0.001" value="0.36"></div>
+      <div class="row"><button class="play" id="entKeep">Keep only the top coordinate</button></div>
+      <div class="mini"><div class="caption">Manifold entropy per coordinate (nats)</div><canvas id="entBars"></canvas></div>
+      <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>radius (lines of z₁)</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>angle (lines of z₂)</span></div>
+      <p class="caption" id="entCap"></p>
+    </div>
+  </figure>
+</section>
+
+<section id="ch7">
+  <div class="prose">
+    <p class="kicker">Chapter 7</p>
+    <h2>A bottleneck at inference time, on images</h2>
+    <p>The same ranking works on images. Below is an EOFlow trained on 28 × 28 colour faces (<span class="math">D = 2352</span>,
+    <span class="math">λ = 1</span>, noise inflation <span class="math">σ = 0.05</span>). Each face was corrupted with noise of
+    <span class="math">σ = 0.1</span>, encoded, and decoded from only its top <span class="math">C</span> coordinates. The remaining coordinates
+    were set to zero. Like an autoencoder, but with the size of the bottleneck chosen after training, by the user. Small
+    <span class="math">C</span> keeps the coarse structure of the face, larger <span class="math">C</span> adds detail, and the noise only returns when
+    nearly all coordinates are kept. PCA with the same number of components blurs instead.</p>
+  </div>
+  <div class="imgfig">
+    <div class="imgcols" style="grid-template-columns: 1fr 5fr 5fr; max-width: 960px; margin: 0 auto 6px">
+      <span>noisy input</span><span>EOFlow, top C = 10 · 30 · 100 · 300 · 2352</span><span>PCA, C = 10 · 30 · 100 · 300 · 2352</span></div>
+    <img src="assets/celeba_bottleneck_noisy.png" alt="Noisy faces reconstructed from the top C coordinates of an EOFlow and of PCA" style="width: 960px; margin: 0 auto">
+  </div>
+</section>
+
+<section id="ch8">
+  <div class="prose">
+    <p class="kicker">Chapter 8</p>
+    <h2>Noise inflation and the noise floor</h2>
+    <p>Real data is finite. A flow trained by maximum likelihood on a finite sample can raise its likelihood without bound by concentrating its density on
+    the training points, and its coordinate lines then follow individual samples instead of the structure of the data. EOFlows therefore add fresh
+    Gaussian noise of size <span class="math">σ</span> to every training batch: <b>noise inflation</b>. It blurs every point into a small ball, so the
+    flow has to describe the data at scales above <span class="math">σ</span> and cannot fit anything finer. Noise inflation also makes the
+    likelihood well defined for data that live on a lower-dimensional manifold.</p>
+    <p>With noise, the flow has to describe the blurred data. The figure shows the noise-inflated samples of the arc, the noise around a few of its
+    points (circles at <span class="math">σ</span> and, dashed, <span class="math">2σ</span>), and the coordinate grid (two latent units to either side) that fits the blurred samples best: the member of the
+    arc family with the highest likelihood. Without noise, this is the arc's own polar grid. Its two coordinates are still the two features of the arc, one <b>along</b> the arc and one
+    <b>across</b> it, but both now also have to describe the noise.</p>
+    <p>The coordinate across the arc gives way first. The arc is only 0.22 thick, and once the noise circles (radius <span class="math">σ</span>) are wider than that, the spread
+    across the arc is mostly noise. Its entropy sinks towards the entropy of the noise itself, the <b>noise floor</b>
+    <span class="math">log σ + ½ log 2πe</span>, which the entropies approach but do not fall below. With still more noise, the circles reach
+    the scale of the bend: the best grid loses its curvature and approaches that of a plain Gaussian, and the shape of the arc fades. The noise level is
+    the resolution of the model. Structure finer than <span class="math">σ</span> cannot be told apart from noise, and coordinates near the
+    floor are detail. Press play, or drag the noise.</p>
+  </div>
+  <figure class="fig">
+    <div class="plot"><canvas class="main" id="cvNoise"></canvas></div>
+    <div class="panel">
+      <div class="title">The arc with noise inflation</div>
+      <div class="row"><button class="play" id="noisePlay">Play</button><span>noise σ</span><input type="range" id="noiseS" min="0" max="1" step="0.005" value="0.1"><span id="noiseVal" style="min-width:3em">0.10</span></div>
+      <div class="mini"><div class="caption">Entropy of the two coordinates of the best grid</div><canvas id="noiseBars" style="height:110px"></canvas></div>
+      <p class="caption" id="noiseCap"></p>
+    </div>
+  </figure>
+</section>
+
+<section id="ch9">
+  <div class="prose">
+    <p class="kicker">Chapter 9</p>
+    <h2>Stable features</h2>
+    <p>A feature is only worth interpreting if it is a property of the data rather than of one training run. To test this, train the same EOFlow
+    with different random seeds and compare their coordinates <em>at the same data points</em>. Replace each Jacobian by its closest orthogonal
+    matrix, average the squared overlaps between the two runs' coordinate directions over many images, and match the coordinates with the
+    Hungarian algorithm, so that order and sign do not matter. A coordinate counts as reproduced if its matched value is at least 0.5.</p>
+    <p>For the face model, about 120 coordinates are reproduced between any two seeds. Each row below shows one of them: the face at
+    <span class="math">z<sub>i</sub> = −3</span> and <span class="math">+3</span> along its coordinate line, in three independently trained models. The same features
+    come back in every run: skin tone, head turn, lighting direction, smile. For comparison, plain flows reproduce none of their coordinates, and
+    tuned variational autoencoders about a dozen.</p>
+  </div>
+  <div class="imgfig">
+    <div class="imgcols" style="grid-template-columns: 168px 168px 168px; column-gap: 24px; justify-content: center; margin: 0 auto 6px"><span>seed 103</span><span>seed 105</span><span>seed 106</span></div>
+    <img src="assets/celeba_stable.png" alt="Eight features found in three independently trained EOFlows" style="width: 552px; margin: 0 auto">
+    <p class="caption" style="max-width: 552px; margin: 8px auto 0">Top: the mean face of each model (all coordinates zero). Below: the eight highest-entropy
+    coordinates of seed 103 that are reproduced in both other seeds, each at z = −3 (left) and +3 (right), all other coordinates zero. Signs are aligned
+    across seeds.</p>
+  </div>
+</section>
+
+<section id="ch10">
+  <div class="prose">
+    <p class="kicker">Chapter 10</p>
+    <h2>Use it on your data</h2>
+    <p>The <code>eoflows</code> package (PyTorch) contains everything on this page: the flow, the EOFlow objective with its one-column estimator of the
+    Hadamard gap, entropy ordering, the noise floor, the bottleneck and the stability protocol. A minimal analysis:</p>
+  </div>
+  <div class="prose"><div class="code">import eoflows as eo
+
+flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=256)
+eo.fit(flow, X, lam=1.0, sigma=0.05, epochs=100)      # sigma: noise level / precision of your data
+
+z, order, H = eo.entropy_order(flow, X[:2000])        # coordinates ranked by manifold entropy
+print(H[order], eo.noise_floor(0.05))                 # entropy spectrum: where does it level off at the floor?
+X_core = eo.bottleneck(flow, X, C, order)             # compressed and denoised data, from the top C coordinates</div></div>
+  <div class="prose" style="margin-top: 14px">
+    <p><b>Checklist.</b> Scale your data to values of order one. Set <span class="math">σ</span> to the measurement noise or the precision you care
+    about. Start with <span class="math">λ = 1</span>. Read the entropy spectrum for a gap above the noise floor, check reconstructions against PCA on
+    held-out data, interpret the leading coordinates by traversals, and train a second seed: the coordinates that come back are the ones to trust.
+    If you already know some causes of variation (a class label, an experimental setting), condition the flow on them
+    (<code>cond_dim</code>), and the coordinates will describe what remains.</p>
+    <p><b>Notebooks.</b> 01 a first EOFlow in two dimensions · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor ·
+    04 a conditional EOFlow on handwritten digits · 05 your own data: spectra with hidden physical parameters · 06 the stability protocol.</p>
+    <p><b>Limits.</b> A flow maps a Gaussian onto the data, so data with holes or several separate clusters (different topology) are fitted only
+    approximately, and conditioning on known discrete classes helps. Factors whose effects on the data are not orthogonal are found as orthogonal
+    combinations. Fully connected flows scale to a few thousand dimensions; beyond that, convolutional flows are needed.</p>
+  </div>
+</section>
+
+</main>
+<footer>EOFlows · MIT licence · notebooks and code on GitHub · figures are computed in the browser from the analytic polar example; the two-moons flows are precomputed in <code>assets/models.js</code></footer>
+
+<script src="assets/models.js"></script>
+<script>
+"use strict";
+const PG = window.EO_PAGE, $ = id => document.getElementById(id);
+const SHOW = {};                              // per figure: 'both' | 'grid' | 'density'
+const showGrid = k => SHOW[k] !== 'density', showDens = k => SHOW[k] !== 'grid';
+
+// ------------------------------------------------------------------ colours
+let col = {}, LUT;
+function hexRGB(h) { h = h.replace('#', ''); return [0, 2, 4].map(o => parseInt(h.substr(o, 2), 16)); }
+function readColors() {
+  const cs = getComputedStyle(document.body);
+  for (const k of ['surface-1','surface-2','text-primary','text-secondary','text-muted','rule','series-1','series-2','neutral','accent']) col[k] = cs.getPropertyValue('--' + k).trim();
+  const light = ['#fcfcfb','#cde2fb','#b7d3f6','#9ec5f4','#86b6ef','#6da7ec','#5598e7','#3987e5','#2a78d6','#256abf','#1c5cab','#184f95','#104281','#0d366b'];
+  const stops = col['surface-1'].toLowerCase() === '#1a1a19' ? [col['surface-1'], ...light.slice(1).reverse()] : light;
+  const rgb = stops.map(hexRGB); LUT = new Uint8ClampedArray(768);
+  for (let i = 0; i < 256; i++) { const t = i / 255 * (rgb.length - 1), a = Math.min(Math.floor(t), rgb.length - 2), f = t - a;
+    for (let c = 0; c < 3; c++) LUT[3*i+c] = rgb[a][c] * (1 - f) + rgb[a+1][c] * f; }
+}
+
+// ------------------------------------------------------------------ the running example: a Gaussian in polar coordinates
+// polarK: polar map with curvature k (radius of curvature 1/k), radial length a and arc length b per latent unit, anchored so that
+// g(0) = (0, 0):  x = C + (1/k + a z1) e_r(phi0 + k b z2),  C = -(1/k) e_r(phi0).  k -> 0 is the linear map a z1 e_r0 + b z2 e_phi0.
+// J1 = a e_r, J2 = b (1 + k a z1) e_phi, |det J| = a b (1 + k a z1).  Every member is an exact, fold-free flow while 1 + k a z1 > 0.
+// The page's arc is k = 1/R0, a = sr, b = R0 sp; "growing the spread" by t is k = t/R0 at fixed a, b (the zoomed picture of t-scaled
+// variances); the hero additionally interpolates a and b from a square unit grid.
+const PO = { R0: 2.0, sr: 0.22, sp: 0.36, phi0: Math.PI / 2 }, KLIN = 1e-6;
+function polarK(z1, z2, k, a, b, out) {
+  if (k < KLIN) {                           // e_r0 = (0, 1), e_phi0 = (-1, 0)
+    out[0] = -b * z2; out[1] = a * z1; out[2] = 0; out[3] = a; out[4] = -b; out[5] = 0; return out;
+  }
+  const ph = PO.phi0 + k * b * z2, r = 1 / k + a * z1, er = [Math.cos(ph), Math.sin(ph)], ep = [-er[1], er[0]], f = b * k * r;
+  out[0] = r * er[0]; out[1] = r * er[1] - 1 / k;
+  out[2] = a * er[0]; out[3] = a * er[1]; out[4] = f * ep[0]; out[5] = f * ep[1];
+  return out;
+}
+function densityK(x, y, k, a, b) {        // exact density of the push-forward of N(0, I) through polarK
+  let z1, z2, det;
+  if (k < KLIN) { z1 = y / a; z2 = -x / b; det = a * b; }
+  else {
+    const dy = y + 1 / k, r = Math.hypot(x, dy);
+    let dph = Math.atan2(dy, x) - PO.phi0; dph = Math.atan2(Math.sin(dph), Math.cos(dph));
+    z1 = (r - 1 / k) / a; z2 = dph / (k * b); det = a * b * k * r;
+  }
+  return Math.exp(-0.5 * (z1 * z1 + z2 * z2)) / (2 * Math.PI * det);
+}
+const polar = (z1, z2, t, out) => polarK(z1, z2, t / PO.R0, PO.sr, PO.R0 * PO.sp, out);
+const polarDensity = (x, y, t) => densityK(x, y, t / PO.R0, PO.sr, PO.R0 * PO.sp);
+const PMAX = 1.3 / (2 * Math.PI * PO.sr * PO.sp * PO.R0);
+
+// ------------------------------------------------------------------ shared geometry
+const FULL = { levels: [-4, -3, -2, -1, 0, 1, 2, 3, 4], tmax: 4, rmax: Infinity };          // the 9 x 9 grid, unmasked
+const HALF = { levels: [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2], tmax: 2, rmax: Infinity };   // +-2 latent units, lines every 0.5
+const NPTS = 200;
+// grid lines of a map fn(z1, z2, out), with the latents rotated by theta first: fam 0 = lines of z1 (z2 fixed), fam 1 = lines of z2
+function gridLines(fn, theta = 0, G = FULL) {
+  const c = Math.cos(theta), s = Math.sin(theta), o = new Float64Array(6), out = [[], []];
+  for (const fam of [0, 1]) for (const lv of G.levels) {
+    const pts = new Float32Array(2 * NPTS);
+    for (let q = 0; q < NPTS; q++) {
+      const t = -G.tmax + 2 * G.tmax * q / (NPTS - 1), u = fam === 0 ? t : lv, v = fam === 0 ? lv : t;
+      if (u*u + v*v > G.rmax * G.rmax) { pts[2*q] = pts[2*q+1] = NaN; continue; }
+      fn(c*u - s*v, s*u + c*v, o); pts[2*q] = o[0]; pts[2*q+1] = o[1];
+    }
+    out[fam].push(pts);
+  }
+  return out;
+}
+function rng(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function gauss(n, seed) { const r = rng(seed), out = new Float64Array(2*n); for (let i = 0; i < n; i++) { const u = Math.max(r(), 1e-12), v = r(), R = Math.sqrt(-2*Math.log(u)); out[2*i] = R*Math.cos(2*Math.PI*v); out[2*i+1] = R*Math.sin(2*Math.PI*v); } return out; }
+const SAMP = gauss(3000, 7);
+
+// ------------------------------------------------------------------ drawing helpers
+const VP = { x0: -3.1, x1: 3.1, y0: -2.25, y1: 1.98 };           // view of the polar example (full 9 x 9 grid at every spread)
+const VR = { x0: -3.6, x1: 3.6, y0: -3.42, y1: 1.49 };           // rotation figure: the corners of the rotated grid reach further
+function setup(cv, aspect) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect(), w = r.width || 600, h = aspect ? w / aspect : r.height;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+function viewMap(w, h, box) {
+  const sx = w / (box.x1 - box.x0), sy = h / (box.y1 - box.y0);
+  return { px: x => (x - box.x0) * sx, py: y => (box.y1 - y) * sy, ix: px => box.x0 + px / sx, iy: py => box.y1 - py / sy };
+}
+function drawLines(ctx, m, lines, width = 1.3, alpha = 1) {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const pass of [0, 1]) for (const fam of [0, 1]) {
+    ctx.strokeStyle = pass ? (fam ? col['series-2'] : col['series-1']) : col['surface-1'];
+    ctx.lineWidth = pass ? width : width + 2; ctx.globalAlpha = pass ? alpha : 0.6 * alpha;
+    ctx.beginPath();
+    for (const pts of lines[fam]) { let pen = false; for (let q = 0; q < pts.length / 2; q++) {
+      if (Number.isNaN(pts[2*q])) { pen = false; continue; } const X = m.px(pts[2*q]), Y = m.py(pts[2*q+1]); pen ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); pen = true; } }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+const _dc = document.createElement('canvas');
+function drawDensity(ctx, w, h, box, dens, vmax) {   // dens(x, y) on a coarse raster, smoothed when scaled
+  const W = Math.round(w / 2.5), H = Math.round(h / 2.5); _dc.width = W; _dc.height = H;
+  const c2 = _dc.getContext('2d'), img = c2.createImageData(W, H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = box.x0 + (i + 0.5) / W * (box.x1 - box.x0), y = box.y1 - (j + 0.5) / H * (box.y1 - box.y0);
+    const li = Math.round(Math.min(dens(x, y) / vmax, 1) * 255) * 3, k = 4 * (j * W + i);
+    img.data[k] = LUT[li]; img.data[k+1] = LUT[li+1]; img.data[k+2] = LUT[li+2]; img.data[k+3] = 255;
+  }
+  c2.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(_dc, 0, 0, w, h);
+}
+function arrow(ctx, m, x0, y0, x1, y1, c) {
+  const a = [m.px(x0), m.py(y0)], b = [m.px(x1), m.py(y1)], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), hl = 9;
+  const path = new Path2D(); path.moveTo(...a); path.lineTo(...b);
+  path.moveTo(b[0] - hl*Math.cos(ang - 0.45), b[1] - hl*Math.sin(ang - 0.45)); path.lineTo(...b); path.lineTo(b[0] - hl*Math.cos(ang + 0.45), b[1] - hl*Math.sin(ang + 0.45));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = col['surface-1']; ctx.lineWidth = 5; ctx.stroke(path); ctx.strokeStyle = c; ctx.lineWidth = 2.5; ctx.stroke(path);
+}
+function hoverMarker(ctx, m, o, sc) {        // point with its two tangent vectors
+  arrow(ctx, m, o[0], o[1], o[0] + sc*o[2], o[1] + sc*o[3], col['series-1']);
+  arrow(ctx, m, o[0], o[1], o[0] + sc*o[4], o[1] + sc*o[5], col['series-2']);
+  ctx.beginPath(); ctx.arc(m.px(o[0]), m.py(o[1]), 4.5, 0, 2*Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = col['surface-1']; ctx.stroke();
+}
+function nearestLatent(mesh, x, y, r2 = 0.04) {
+  let best = -1, bd = r2;
+  for (let i = 0; i < mesh.pts.length / 2; i++) { const d = (mesh.pts[2*i] - x) ** 2 + (mesh.pts[2*i+1] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+  return best >= 0 ? [mesh.zs[2*best], mesh.zs[2*best+1]] : null;
+}
+function makeMesh(fn, G = FULL) {
+  const n = 61, R = G.tmax, pts = new Float32Array(2*n*n), zs = new Float32Array(2*n*n), o = new Float64Array(6);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = -R + 2*R*i/(n-1), b = -R + 2*R*j/(n-1), k = i*n + j;
+    if (a*a + b*b > G.rmax * G.rmax) { pts[2*k] = pts[2*k+1] = 1e9; continue; }
+    fn(a, b, o); pts[2*k] = o[0]; pts[2*k+1] = o[1]; zs[2*k] = a; zs[2*k+1] = b; }
+  return { pts, zs };
+}
+function miniLine(cv, xs, ys, xMark, yr) {
+  const { ctx, w, h } = setup(cv, null); ctx.clearRect(0, 0, w, h);
+  const l = 34, r = w - 8, t = 8, b = h - 20, y0 = yr ? yr[0] : Math.min(0, ...ys), y1 = yr ? yr[1] : Math.max(...ys) * 1.15;
+  const X = x => l + (x - xs[0]) / (xs[xs.length - 1] - xs[0]) * (r - l), Y = y => b - (y - y0) / (y1 - y0) * (b - t);
+  ctx.strokeStyle = col['rule']; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(l, b + .5); ctx.lineTo(r, b + .5); ctx.stroke();
+  ctx.fillStyle = col['text-muted']; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText(y1.toFixed(2), l - 4, t + 8); ctx.fillText(y0.toFixed(2), l - 4, b);
+  ctx.textAlign = 'center'; ctx.fillText('0°', l, h - 5); ctx.fillText('90°', (l + r) / 2, h - 5); ctx.fillText('180°', r - 8, h - 5);
+  ctx.strokeStyle = col['text-primary']; ctx.lineWidth = 2; ctx.beginPath();
+  xs.forEach((x, i) => i ? ctx.lineTo(X(x), Y(ys[i])) : ctx.moveTo(X(x), Y(ys[i]))); ctx.stroke();
+  let k = 0; while (k < xs.length - 1 && xs[k] < xMark) k++;
+  ctx.beginPath(); ctx.arc(X(xs[k]), Y(ys[k]), 5, 0, 2*Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = col['surface-1']; ctx.stroke();
+  ctx.fillStyle = col['text-primary']; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(ys[k].toFixed(3), Math.min(X(xs[k]) + 8, r - 40), Math.max(Y(ys[k]) - 8, t + 10));
+}
+function miniBars(cv, keys, ys, sel) {
+  const { ctx, w, h } = setup(cv, null); ctx.clearRect(0, 0, w, h);
+  const l = 6, r = w - 6, t = 16, b = h - 20, n = ys.length, bw = (r - l) / n, y1 = Math.max(...ys) * 1.15, y0 = Math.min(0, ...ys);
+  const Y = y => b - (y - y0) / (y1 - y0) * (b - t);
+  ys.forEach((y, i) => {
+    const k = keys[i], x = l + i * bw + 10, ww = bw - 20, on = k === sel;
+    ctx.fillStyle = on ? col['text-primary'] : col['neutral']; ctx.globalAlpha = on ? 1 : 0.45;
+    ctx.beginPath(); ctx.roundRect(x, Math.min(Y(y), Y(0)), ww, Math.max(Math.abs(Y(0) - Y(y)), 1), [4, 4, 0, 0]); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = on ? col['text-primary'] : col['text-muted']; ctx.font = (on ? '600 ' : '') + '11.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('λ = ' + k, x + ww/2, h - 5);
+    if (on) ctx.fillText(y.toFixed(3), x + ww/2, Math.min(Y(y), Y(0)) - 4);
+  });
+  ctx.strokeStyle = col['rule']; ctx.beginPath(); ctx.moveTo(l, Y(0) + .5); ctx.lineTo(r, Y(0) + .5); ctx.stroke();
+}
+function polarFrame(cv, t, opts = {}) {
+  const { ctx, w, h } = setup(cv, 22/15), m = viewMap(w, h, VP), key = opts.key;
+  if (showDens(key)) drawDensity(ctx, w, h, VP, (x, y) => polarDensity(x, y, t), PMAX);
+  else { ctx.fillStyle = col['surface-1']; ctx.fillRect(0, 0, w, h); }
+  if (showGrid(key)) drawLines(ctx, m, gridLines((a, b, o) => polar(a, b, t, o)), 1.3);
+  if (opts.samples) {
+    ctx.fillStyle = col['text-secondary']; ctx.globalAlpha = 0.55; const o = new Float64Array(6);
+    for (let i = 0; i < 700; i++) { polar(SAMP[2*i], SAMP[2*i+1], t, o); ctx.fillRect(m.px(o[0]) - 1.1, m.py(o[1]) - 1.1, 2.2, 2.2); }
+    ctx.globalAlpha = 1;
+  }
+  return { ctx, w, h, m };
+}
+
+// ------------------------------------------------------------------ hero: square unit grid -> arc, grid only
+let heroOn = true; const heroT0 = performance.now(), HERO_U = 0.4;
+function heroDraw(s) {                       // s = 0: square unit grid; s = 1: the arc (curvature and both cell lengths interpolated)
+  const cv = $('hero'), r = cv.getBoundingClientRect(), asp = r.width / r.height, hh = 4.3, hw = hh * asp;
+  const { ctx, w, h } = setup(cv, asp), m = viewMap(w, h, { x0: -0.71 * hw, x1: 0.29 * hw, y0: -2.35, y1: -2.35 + hh });
+  const a = (1 - s) * HERO_U + s * PO.sr, b = (1 - s) * HERO_U + s * PO.R0 * PO.sp, k = s / PO.R0;
+  ctx.clearRect(0, 0, w, h);
+  drawLines(ctx, m, gridLines((u, v, o) => polarK(u, v, k, a, b, o)), 1.4, 0.8);
+}
+function heroFrame(now) {
+  if (!heroOn) return;
+  const ph = ((now - heroT0) % 10000) / 10000;
+  const s = ph < 0.4 ? ph / 0.4 : ph < 0.6 ? 1 : ph < 0.95 ? 1 - (ph - 0.6) / 0.35 : 0;
+  heroDraw(s * s * (3 - 2 * s));
+  requestAnimationFrame(heroFrame);
+}
+new IntersectionObserver(es => { heroOn = es[0].isIntersecting; if (heroOn) requestAnimationFrame(heroFrame); }).observe($('hero'));
+
+// ------------------------------------------------------------------ chapter 1: the polar figure (plays once when first seen)
+let polarT = 1, polarHover = null, polarMesh = null, playing = null;
+function drawPolarFig() {
+  const { ctx, m } = polarFrame($('cvPolar'), polarT, { samples: $('polarSamples').checked, key: 'showPolar' });
+  if (polarHover) { const o = polar(polarHover[0], polarHover[1], polarT, new Float64Array(6)); hoverMarker(ctx, m, o, 0.9); }
+  $('polarCap').textContent = polarT < 0.03 ? 'Tiny spread: the polar map only stretches the Cartesian grid, along the radius and along the angle.'
+    : polarT > 0.97 ? 'Full spread: radius and angle bend the grid into an arc. The density is higher on the inside, where the cells are smaller.'
+    : 'Growing the spread of radius and angle bends the grid; the density follows the cells at every stage.';
+}
+$('polarT').addEventListener('input', e => { polarT = +e.target.value; polarMesh = null; stopPlay(); drawPolarFig(); });
+$('polarSamples').addEventListener('change', drawPolarFig);
+function stopPlay() { if (playing) { cancelAnimationFrame(playing); playing = null; $('polarPlay').textContent = 'Play'; } }
+function play() {
+  stopPlay(); $('polarPlay').textContent = 'Pause'; const start = performance.now(), t0 = polarT >= 0.999 ? 0 : polarT;
+  const step = now => { polarT = Math.min(1, t0 + (now - start) / 3500); $('polarT').value = polarT; polarMesh = null; drawPolarFig();
+    playing = polarT < 1 ? requestAnimationFrame(step) : (stopPlay(), null); };
+  playing = requestAnimationFrame(step);
+}
+$('polarPlay').addEventListener('click', () => playing ? stopPlay() : play());
+let playedOnce = false;
+new IntersectionObserver(es => { if (es[0].isIntersecting && !playedOnce) { playedOnce = true; polarT = 0; play(); } }, { threshold: 0.6 }).observe($('cvPolar'));
+$('cvPolar').addEventListener('pointermove', ev => {
+  const r = $('cvPolar').getBoundingClientRect(), m = viewMap(r.width, r.height, VP);
+  polarMesh = polarMesh || makeMesh((a, b, o) => polar(a, b, polarT, o));
+  polarHover = nearestLatent(polarMesh, m.ix(ev.clientX - r.left), m.iy(ev.clientY - r.top)); drawPolarFig();
+});
+$('cvPolar').addEventListener('pointerleave', () => { polarHover = null; drawPolarFig(); });
+
+// ------------------------------------------------------------------ chapter 3: rotated polar maps
+const rotMap = th => (a, b, o) => { const c = Math.cos(th), s = Math.sin(th);
+  polar(c*a - s*b, s*a + c*b, 1, o);                                  // g(R z): columns of J R
+  const j = [o[2], o[3], o[4], o[5]]; o[2] = c*j[0] + s*j[2]; o[3] = c*j[1] + s*j[3]; o[4] = -s*j[0] + c*j[2]; o[5] = -s*j[1] + c*j[3]; return o; };
+const ROT = (() => {                                                   // exact L_H/D and NLL/D over latent samples, per angle
+  const deg = [], lh = [], o = new Float64Array(6); let nll = 0;
+  for (let d = 0; d <= 180; d += 2) {
+    const f = rotMap(d * Math.PI / 180); let s = 0;
+    for (let i = 0; i < 2000; i++) { f(SAMP[2*i], SAMP[2*i+1], o);
+      const n1 = Math.hypot(o[2], o[3]), n2 = Math.hypot(o[4], o[5]), det = Math.abs(o[2]*o[5] - o[3]*o[4]); s += Math.log(n1 * n2 / det);
+      if (d === 0) nll += 0.5 * (SAMP[2*i] ** 2 + SAMP[2*i+1] ** 2) + Math.log(2 * Math.PI) + Math.log(det); }
+    deg.push(d); lh.push(s / 2000 / 2);
+  }
+  return { deg, lh, nll: nll / 2000 / 2 };
+})();
+let rotDeg = 0, rotLines = gridLines(rotMap(0)), rotHover = null, rotMesh = null, rotPending = false;
+function drawRot() {
+  const { ctx, w, h } = setup($('cvRot'), 22/15), m = viewMap(w, h, VR);
+  if (showDens('showRot')) drawDensity(ctx, w, h, VR, (x, y) => polarDensity(x, y, 1), PMAX);
+  else { ctx.fillStyle = col['surface-1']; ctx.fillRect(0, 0, w, h); }
+  if (showGrid('showRot')) drawLines(ctx, m, rotLines, 1.3);
+  if (rotHover) hoverMarker(ctx, m, rotMap(rotDeg * Math.PI / 180)(rotHover[0], rotHover[1], new Float64Array(6)), 0.9);
+  miniLine($('rotNll'), ROT.deg, ROT.deg.map(() => ROT.nll), rotDeg, [ROT.nll - 0.5, ROT.nll + 0.5]);
+  miniLine($('rotLh'), ROT.deg, ROT.lh, rotDeg);
+}
+$('rotT').addEventListener('input', e => {
+  rotDeg = +e.target.value; $('rotVal').textContent = rotDeg + '°'; rotMesh = null;
+  if (!rotPending) { rotPending = true; requestAnimationFrame(() => { rotPending = false; rotLines = gridLines(rotMap(rotDeg * Math.PI / 180)); drawRot(); }); }
+});
+$('cvRot').addEventListener('pointermove', ev => {
+  const r = $('cvRot').getBoundingClientRect(), m = viewMap(r.width, r.height, VR);
+  rotMesh = rotMesh || makeMesh(rotMap(rotDeg * Math.PI / 180));
+  rotHover = nearestLatent(rotMesh, m.ix(ev.clientX - r.left), m.iy(ev.clientY - r.top)); drawRot();
+});
+$('cvRot').addEventListener('pointerleave', () => { rotHover = null; drawRot(); });
+
+// ------------------------------------------------------------------ chapter 4: trained flows on two moons
+// Grid lines (finely sampled) and a hover mesh with Jacobians are precomputed in PyTorch (docs/build/export_page_models.py).
+const VM = PG.view, LAM_KEYS = ['0', '0.1', '1'];
+const lamLines = {}, lamMesh = {}, densImg = {};
+let lamKey = '1', lamHover = null;
+const f32 = b64 => { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Float32Array(u8.buffer); };
+function linesOf(k) {                          // [fam] -> one Float32Array of (x, y) pairs per family, lines separated by NaN
+  return lamLines[k] || (lamLines[k] = PG.models[k].lines.map(b => [f32(b)]));
+}
+function meshOf(k) {                           // rows (x, y, J11, J21, J12, J22) on a latent grid inside the disk
+  if (lamMesh[k]) return lamMesh[k];
+  const a = f32(PG.models[k].mesh), n = a.length / 6, pts = new Float32Array(2 * n);
+  for (let i = 0; i < n; i++) { pts[2*i] = a[6*i]; pts[2*i+1] = a[6*i+1]; }
+  return (lamMesh[k] = { pts, rows: a });
+}
+function densityImage(key) {
+  if (densImg[key]) return densImg[key];
+  const [W, H] = PG.res, bin = atob(PG.models[key].density), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { const li = bin.charCodeAt(i) * 3; img.data[4*i] = LUT[li]; img.data[4*i+1] = LUT[li+1]; img.data[4*i+2] = LUT[li+2]; img.data[4*i+3] = 255; }
+  ctx.putImageData(img, 0, 0); return (densImg[key] = c);
+}
+function drawLam() {
+  const { ctx, w, h } = setup($('cvLam'), 22/15), m = viewMap(w, h, VM);
+  if (showDens('showLam')) { ctx.imageSmoothingEnabled = true; ctx.drawImage(densityImage(lamKey), 0, 0, w, h); }
+  else { ctx.fillStyle = col['surface-1']; ctx.fillRect(0, 0, w, h); }
+  if (showGrid('showLam')) drawLines(ctx, m, linesOf(lamKey), 1.2);
+  if (lamHover !== null) { const r = meshOf(lamKey).rows; hoverMarker(ctx, m, Array.from(r.subarray(6 * lamHover, 6 * lamHover + 6)), 0.35); }
+  miniBars($('lamNll'), LAM_KEYS, LAM_KEYS.map(k => PG.models[k].nll), lamKey);
+  miniBars($('lamLh'), LAM_KEYS, LAM_KEYS.map(k => PG.models[k].lh), lamKey);
+  $('lamCap').textContent = PG.trainInfo || '';
+}
+function setLam(k) { lamKey = k; lamHover = null; for (const b of $('lamSeg').children) b.setAttribute('aria-pressed', b.dataset.k === k); drawLam(); }
+for (const b of $('lamSeg').children) b.addEventListener('click', () => setLam(b.dataset.k));
+$('cvLam').addEventListener('pointermove', ev => {
+  const r = $('cvLam').getBoundingClientRect(), m = viewMap(r.width, r.height, VM), { pts } = meshOf(lamKey);
+  const x = m.ix(ev.clientX - r.left), y = m.iy(ev.clientY - r.top); let best = null, bd = 0.01;
+  for (let i = 0; i < pts.length / 2; i++) { const d = (pts[2*i] - x) ** 2 + (pts[2*i+1] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+  lamHover = best; drawLam();
+});
+$('cvLam').addEventListener('pointerleave', () => { lamHover = null; drawLam(); });
+
+// ------------------------------------------------------------------ chapter 5: principal axes of the displayed distribution
+let pcaT = 0.05;
+function drawPca() {
+  const { ctx, m } = polarFrame($('cvPca'), pcaT, { key: 'showPca' });
+  const o = new Float64Array(6), N = 3000, X = new Float64Array(2*N); let mx = 0, my = 0, sxx = 0, sxy = 0, syy = 0;
+  for (let i = 0; i < N; i++) { polar(SAMP[2*i], SAMP[2*i+1], pcaT, o); X[2*i] = o[0]; X[2*i+1] = o[1]; mx += o[0]; my += o[1]; }
+  mx /= N; my /= N;
+  for (let i = 0; i < N; i++) { const dx = X[2*i] - mx, dy = X[2*i+1] - my; sxx += dx*dx; sxy += dx*dy; syy += dy*dy; }
+  sxx /= N; sxy /= N; syy /= N;
+  const tr = sxx + syy, dt = Math.sqrt(Math.max(((sxx - syy) / 2) ** 2 + sxy * sxy, 0)), ev = [tr/2 + dt, tr/2 - dt];
+  const th = 0.5 * Math.atan2(2*sxy, sxx - syy), axes = [[Math.cos(th), Math.sin(th)], [-Math.sin(th), Math.cos(th)]];
+  ctx.setLineDash([7, 5]); ctx.lineWidth = 2; ctx.strokeStyle = col['text-primary'];
+  for (let k = 0; k < 2; k++) { const L = 2 * Math.sqrt(ev[k]);
+    ctx.beginPath(); ctx.moveTo(m.px(mx - L*axes[k][0]), m.py(my - L*axes[k][1])); ctx.lineTo(m.px(mx + L*axes[k][0]), m.py(my + L*axes[k][1])); ctx.stroke(); }
+  ctx.setLineDash([]);
+}
+$('pcaT').addEventListener('input', e => { pcaT = +e.target.value; drawPca(); });
+
+
+// ------------------------------------------------------------------ chapter 6: entropy ordering and the bottleneck on the arc
+const HZ1 = 0.5 * Math.log(2 * Math.PI * Math.E);
+let entSp = PO.sp, entKeep = 0, entAnim = null;
+function arcMap(sp) { return (a, b, o) => polarK(a, b, 1 / PO.R0, PO.sr, PO.R0 * sp, o); }
+function arcEntropies(sp) {                       // exact, by averaging log-lengths over latent samples
+  let lr = 0, lphi = 0; const o = new Float64Array(6), N = 2000;
+  for (let i = 0; i < N; i++) { polarK(SAMP[2*i], SAMP[2*i+1], 1 / PO.R0, PO.sr, PO.R0 * sp, o);
+    lr += Math.log(Math.hypot(o[2], o[3])); lphi += Math.log(Math.hypot(o[4], o[5])); }
+  return [HZ1 + lr / N, HZ1 + lphi / N];          // [radius, angle]
+}
+function hbars(cv, items, floor, range) {         // horizontal bars [{label, value, color}], optional noise-floor line and fixed [lo, hi]
+  const { ctx, w, h } = setup(cv, null); ctx.clearRect(0, 0, w, h);
+  const vals = items.map(d => d.value).concat(floor !== undefined ? [floor] : []);
+  const lo = range ? range[0] : Math.min(-1, ...vals) - 0.2, hi = range ? range[1] : Math.max(1, ...vals) + 0.3, l = 64, r = w - 46, rowH = Math.min(30, (h - 24) / items.length);
+  const X = v => l + (v - lo) / (hi - lo) * (r - l);
+  ctx.font = '12.5px system-ui, sans-serif';
+  items.forEach((d, k) => {
+    const y = 6 + k * rowH, x0 = X(lo), x1 = X(d.value);              // bars from the axis edge: entropies can be negative
+    ctx.fillStyle = d.color; ctx.globalAlpha = d.dim ? 0.35 : 1;
+    ctx.beginPath(); ctx.roundRect(Math.min(x0, x1), y, Math.max(Math.abs(x1 - x0), 1), 16, 4); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = col['text-secondary']; ctx.textAlign = 'left'; ctx.fillText(d.label, 2, y + 13);
+    ctx.fillStyle = col['text-primary']; ctx.textAlign = 'left'; ctx.fillText((Math.abs(d.value) < 0.005 ? 0 : d.value).toFixed(2), Math.max(x0, x1) + 5, y + 13);
+  });
+  if (floor !== undefined && floor > lo) {
+    const v = floor; ctx.strokeStyle = col['text-primary']; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(X(v) + .5, 2); ctx.lineTo(X(v) + .5, h - 16); ctx.stroke();
+    ctx.fillStyle = col['text-secondary']; ctx.textAlign = 'left'; ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('noise floor', X(v) + 4, h - 3);
+  }
+}
+function drawEnt() {
+  const map = arcMap(entSp), [Hr, Hphi] = arcEntropies(entSp), coreIsAngle = Hphi >= Hr;
+  const { ctx, w, h } = setup($('cvEnt'), 22/15), m = viewMap(w, h, VP), k = 1 / PO.R0, b = PO.R0 * entSp;
+  drawDensity(ctx, w, h, VP, (x, y) => densityK(x, y, k, PO.sr, b), 1.3 / (2 * Math.PI * PO.sr * b));
+  drawLines(ctx, m, gridLines(map), 1.1, 0.55);
+  // samples slide along the detail lines onto the core manifold as entKeep goes 0 -> 1
+  const o = new Float64Array(6); ctx.fillStyle = col['text-primary']; ctx.globalAlpha = 0.6;
+  for (let i = 0; i < 600; i++) {
+    let a = SAMP[2*i], c = SAMP[2*i+1];
+    if (coreIsAngle) a *= (1 - entKeep); else c *= (1 - entKeep);
+    map(a, c, o); ctx.fillRect(m.px(o[0]) - 1.2, m.py(o[1]) - 1.2, 2.4, 2.4);
+  }
+  ctx.globalAlpha = 1;
+  hbars($('entBars'), [{ label: 'angle', value: Hphi, color: col['series-2'], dim: !coreIsAngle && entKeep > 0.5 },
+                       { label: 'radius', value: Hr, color: col['series-1'], dim: coreIsAngle && entKeep > 0.5 }]);
+  $('entCap').textContent = (coreIsAngle ? 'The angle is the core coordinate, the radius is detail.' : 'Now the arc is thinner along the angle than across it: the radius has become the core.')
+    + (entKeep > 0.99 ? ' Only the core is kept: the points lie on the core manifold.' : '');
+}
+$('entSp').addEventListener('input', e => { entSp = +e.target.value; drawEnt(); });
+$('entKeep').addEventListener('click', () => {
+  if (entAnim) cancelAnimationFrame(entAnim);
+  const from = entKeep, to = entKeep > 0.5 ? 0 : 1, start = performance.now();
+  $('entKeep').textContent = to ? 'Keep both coordinates' : 'Keep only the top coordinate';
+  const step = now => { const u = Math.min(1, (now - start) / 1200); entKeep = from + (to - from) * u * u * (3 - 2 * u); drawEnt();
+    entAnim = u < 1 ? requestAnimationFrame(step) : null; };
+  entAnim = requestAnimationFrame(step);
+});
+
+// ------------------------------------------------------------------ chapter 8: noise inflation and the noise floor
+// The grid is the member of the arc family polarK(k, a, b) with the highest likelihood for the arc's samples plus N(0, sigma^2 I)
+// noise: the ground truth at sigma = 0, then less curvature and longer cells.  Fitted offline by docs/build/fit_noise_family.py,
+// interpolated linearly in sigma.
+const NOISE_FIT = [[0.0,0.4996,0.2205,0.7202],[0.025,0.4993,0.2218,0.7206],[0.05,0.4986,0.2258,0.722],[0.075,0.4975,0.2325,0.7243],[0.1,0.496,0.2415,0.7275],[0.125,0.4941,0.2527,0.7317],[0.15,0.4918,0.2657,0.7367],[0.175,0.4891,0.2803,0.7427],[0.2,0.4859,0.2962,0.7496],[0.225,0.4822,0.3133,0.7573],[0.25,0.4779,0.3313,0.766],[0.275,0.4728,0.3502,0.7755],[0.3,0.4669,0.3696,0.7859],[0.325,0.4598,0.3897,0.7971],[0.35,0.4515,0.4103,0.8091],[0.375,0.4418,0.4313,0.8218],[0.4,0.4304,0.4527,0.8353],[0.425,0.4172,0.4744,0.8493],[0.45,0.4021,0.4966,0.8639],[0.475,0.3852,0.5191,0.8788],[0.5,0.3666,0.542,0.8939],[0.525,0.3468,0.5653,0.9092],[0.55,0.326,0.5889,0.9245],[0.575,0.3047,0.6129,0.9398],[0.6,0.2834,0.6371,0.9551],[0.625,0.2623,0.6617,0.9703],[0.65,0.2419,0.6864,0.9855],[0.675,0.2225,0.7112,1.0009],[0.7,0.2047,0.7361,1.0165],[0.725,0.1884,0.7609,1.0325],[0.75,0.1737,0.7858,1.0488],[0.775,0.1605,0.8106,1.0654],[0.8,0.1486,0.8354,1.0825],[0.825,0.1379,0.8602,1.0999],[0.85,0.1283,0.8849,1.1177],[0.875,0.1197,0.9096,1.1359],[0.9,0.1119,0.9343,1.1544],[0.925,0.1048,0.9589,1.1732],[0.95,0.0984,0.9836,1.1922],[0.975,0.0926,1.0082,1.2116],[1.0,0.0873,1.0328,1.2312]];   // [sigma, k, a, b]
+let noiseS = 0.1, noisePlaying = null;
+const NOISE = gauss(3000, 11);
+function noiseFit(s) {
+  const T = NOISE_FIT, i = Math.min(T.length - 2, Math.floor(s / (T[1][0] - T[0][0]))), u = (s - T[i][0]) / (T[i + 1][0] - T[i][0]);
+  const [, k, a, b] = T[i].map((v, j) => v + u * (T[i + 1][j] - v));
+  return { k, a, b, map: (z1, z2, o) => polarK(z1, z2, k, a, b, o) };
+}
+function drawNoise() {
+  const { ctx, w, h } = setup($('cvNoise'), 22/15), m = viewMap(w, h, VP), o = new Float64Array(6), F = noiseFit(noiseS);
+  ctx.fillStyle = col['surface-1']; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = col['text-primary']; ctx.globalAlpha = 0.45;                       // noise-inflated samples of the arc
+  for (let i = 0; i < 1500; i++) { polar(SAMP[2*i], SAMP[2*i+1], 1, o);
+    ctx.fillRect(m.px(o[0] + noiseS * NOISE[2*i]) - 1.1, m.py(o[1] + noiseS * NOISE[2*i+1]) - 1.1, 2.2, 2.2); }
+  ctx.globalAlpha = 1;
+  drawLines(ctx, m, gridLines(F.map, 0, HALF), 1.2, 0.75);                           // the best grid for the blurred data (+-2 latent units)
+  const sx = m.px(1) - m.px(0);                                                      // noise kernels: circles at 1 sigma and 2 sigma
+  for (const t of [-2, -1, 0, 1, 2]) { polar(0, t, 1, o);
+    for (const [r, dash, fa] of [[2, [4, 3], 0.04], [1, [], 0.07]]) {
+      ctx.beginPath(); ctx.arc(m.px(o[0]), m.py(o[1]), Math.max(r * noiseS * sx, 0.5), 0, 2 * Math.PI);
+      ctx.fillStyle = col['text-primary']; ctx.globalAlpha = fa; ctx.fill(); ctx.globalAlpha = 0.9; ctx.setLineDash(dash);
+      ctx.strokeStyle = col['text-primary']; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+    ctx.beginPath(); ctx.arc(m.px(o[0]), m.py(o[1]), 2.5, 0, 2 * Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill(); }
+  // entropies of the two coordinates of the best grid: H_i = 1/2 log 2 pi e + E log ||J_i||, averaged over latent samples
+  let la = 0, lc = 0; const N = 2000;
+  for (let i = 0; i < N; i++) { F.map(SAMP[2*i], SAMP[2*i+1], o); lc += Math.log(Math.hypot(o[2], o[3])); la += Math.log(Math.hypot(o[4], o[5])); }
+  const Ha = HZ1 + la / N, Hc = HZ1 + lc / N, floor = noiseS > 0 ? Math.log(noiseS) + HZ1 : undefined;
+  hbars($('noiseBars'), [{ label: 'along', value: Ha, color: col['series-2'] }, { label: 'across', value: Hc, color: col['series-1'] }], floor, [-3.0, 2.2]);
+  const gap = floor === undefined ? '' : ` Above the noise floor: along ${(Ha - floor).toFixed(2)}, across ${(Hc - floor).toFixed(2)} nats.`;
+  $('noiseCap').textContent = (noiseS === 0 ? 'Without noise there is no floor, and the grid is that of the clean arc.'
+    : noiseS >= 0.5 ? 'The noise circles reach the scale of the bend. The best grid loses its curvature: the shape of the arc fades.'
+    : noiseS < PO.sr ? 'The noise circles are smaller than the arc is thick (0.22). Both coordinates describe the arc.'
+    : 'The noise circles are wider than the arc is thick (0.22). Across the arc, the spread is mostly noise.') + gap;
+}
+function setNoise(v) { noiseS = v; $('noiseS').value = v; $('noiseVal').textContent = v.toFixed(2); drawNoise(); }
+function stopNoisePlay() { if (noisePlaying) { cancelAnimationFrame(noisePlaying); noisePlaying = null; $('noisePlay').textContent = 'Play'; } }
+$('noisePlay').addEventListener('click', () => {
+  if (noisePlaying) return stopNoisePlay();
+  $('noisePlay').textContent = 'Pause'; const start = performance.now(), s0 = noiseS >= 0.995 ? 0 : noiseS, dur = 7000 * (1 - s0);
+  const step = now => { const u = Math.min(1, (now - start) / Math.max(dur, 1)); setNoise(s0 + (1 - s0) * u);
+    noisePlaying = u < 1 ? requestAnimationFrame(step) : (stopNoisePlay(), null); };
+  noisePlaying = requestAnimationFrame(step);
+});
+$('noiseS').addEventListener('input', e => { stopNoisePlay(); setNoise(+e.target.value); });
+
+// ------------------------------------------------------------------ show switches
+const REDRAW = { showPolar: () => drawPolarFig(), showRot: () => drawRot(), showLam: () => drawLam(), showPca: () => drawPca() };
+for (const seg of document.querySelectorAll('.seg.show')) {
+  SHOW[seg.id] = 'both';
+  for (const b of seg.children) b.addEventListener('click', () => {
+    SHOW[seg.id] = b.dataset.v; for (const c of seg.children) c.setAttribute('aria-pressed', c === b); REDRAW[seg.id]();
+  });
+}
+
+// ------------------------------------------------------------------ start
+function drawAll() { drawPolarFig(); drawRot(); drawLam(); drawPca(); drawEnt(); drawNoise(); }
+readColors(); drawAll();
+let resizeT = null;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(drawAll, 100); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); for (const k in densImg) delete densImg[k]; drawAll(); });
+window.__page = { setLam, polar, polarK, polarDensity, densityK, ROT, heroDraw, stopHero: () => { heroOn = false; },
+                  stopAutoplay: () => { playedOnce = true; stopPlay(); } };
+</script>
+</body>
+</html>

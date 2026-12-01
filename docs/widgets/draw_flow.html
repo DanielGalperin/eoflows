@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw your own flow · EOFlows</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #fcfcfb;
+  --surface-2: #f0efec;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #77766f;
+  --rule: #dddcd6;
+  --series-1: #eb6834;   /* z1 coordinate lines (orange) */
+  --series-2: #6250d6;   /* z2 coordinate lines (violet) */
+  --neutral: #8a8984;    /* L_H bar */
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #1a1a19; --surface-2: #262624;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f; --rule: #3a3a37;
+    --series-1: #d95926; --series-2: #9085e9; --neutral: #8a8984;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #1a1a19; --surface-2: #262624;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #9a998f; --rule: #3a3a37;
+  --series-1: #d95926; --series-2: #9085e9; --neutral: #8a8984;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-1); color: var(--text-primary);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 26px; margin: 0 0 6px; font-weight: 650; }
+p.lede { color: var(--text-secondary); margin: 0 0 18px; max-width: 760px; }
+.layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.panel-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px;
+               text-transform: uppercase; letter-spacing: .04em; }
+canvas { display: block; touch-action: none; border-radius: 6px; }
+.dataWrap { position: relative; width: 100%; max-width: 560px; }
+#data { width: 100%; aspect-ratio: 1; outline: 1px solid var(--rule); }
+.zoom { position: absolute; top: 8px; right: 8px; display: flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.zoom button { font: 13px system-ui, sans-serif; min-width: 30px; height: 28px; border: 0; border-right: 1px solid var(--rule);
+               background: var(--surface-1); color: var(--text-primary); cursor: pointer; padding: 0 8px; }
+.zoom button:last-child { border-right: 0; }
+#latent { width: 250px; height: 250px; outline: 1px solid var(--rule); }
+.side > section { margin-bottom: 20px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-secondary); margin: 8px 0 0; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend span[hidden] { display: none; }
+.sw { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.swd { width: 18px; height: 0; border-top: 2px dashed var(--text-muted); display: inline-block; }
+#cbar { width: 100%; max-width: 560px; height: 34px; margin-top: 6px; }
+.toolsWrap { position: relative; }
+.tools { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+.tools button { flex: 1 1 auto; font: inherit; font-size: 13.5px; padding: 6px 8px; border: 0; border-right: 1px solid var(--rule);
+                background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.tools button:last-child { border-right: 0; }
+.tools button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+.tools button[aria-disabled="true"] { color: var(--text-muted); cursor: not-allowed; text-decoration: line-through; text-decoration-thickness: 1px; }
+.tip { position: absolute; z-index: 5; right: 0; top: calc(100% - 2px); max-width: 300px; padding: 8px 10px; border-radius: 8px;
+       background: var(--text-primary); color: var(--surface-1); font-size: 13px; line-height: 1.4;
+       box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.tip[hidden] { display: none; }
+.tip::before { content: ""; position: absolute; top: -6px; right: 40px; border: 6px solid transparent; border-top: 0;
+               border-bottom-color: var(--text-primary); }
+.toolhint { font-size: 13px; color: var(--text-muted); min-height: 3.1em; margin: 0 0 10px; }
+.controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 14px; }
+.controls label { color: var(--text-secondary); }
+select, input[type=range] { width: 100%; }
+select { font: inherit; padding: 4px 6px; background: var(--surface-1); color: var(--text-primary);
+         border: 1px solid var(--rule); border-radius: 6px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--text-secondary); margin-top: 10px; }
+#ent { width: 100%; height: 130px; }
+.status { font-size: 13px; color: var(--text-muted); height: 1.5em; margin-top: 4px; }
+.formula { background: var(--surface-2); border-radius: 8px; padding: 12px 16px; margin-top: 22px; font-size: 14.5px; max-width: 1080px; }
+.formula b { font-weight: 600; }
+.embed main { padding: 12px 16px 8px; }
+.embed h1, .embed p.lede, .embed .formula { display: none; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1>Draw your own flow</h1>
+  <p class="lede">A normalizing flow bends a straight grid of latent coordinates into curved coordinate lines in data space.
+  The lines also fix the distribution: where they are squeezed together the density goes up, and where they spread apart it goes down.
+  Reshape the grid with the tools on the right and watch the density follow. The grid can never fold over itself, so every drawing is a valid flow.</p>
+
+  <div class="layout">
+    <div>
+      <div class="panel-title">Data space: coordinate lines and the density they create</div>
+      <div class="dataWrap">
+        <canvas id="data" aria-label="Data space with coordinate lines and pushforward density"></canvas>
+        <div class="zoom"><button id="zIn" title="Zoom in">+</button><button id="zOut" title="Zoom out">−</button><button id="zFit" title="Fit the grid">Fit</button></div>
+      </div>
+      <canvas id="cbar" aria-hidden="true"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--series-1)"></i>lines of z₁ (z₂ fixed)</span>
+        <span><i class="sw" style="background:var(--series-2)"></i>lines of z₂ (z₁ fixed)</span>
+        <span id="legExt" hidden><i class="swd"></i>continuation beyond the grid</span>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="side">
+      <section>
+        <div class="panel-title">Latent space: a standard Gaussian</div>
+        <canvas id="latent" aria-label="Latent space"></canvas>
+      </section>
+
+      <section>
+        <div class="panel-title">Tool</div>
+        <div class="toolsWrap">
+          <div class="tools" id="tools">
+            <button data-tool="point" aria-pressed="true">Point</button>
+            <button data-tool="line">Line</button>
+            <button data-tool="move">Move</button>
+            <button data-tool="rotate">Rotate</button>
+            <button data-tool="latent" aria-describedby="latentTip">Rotate latents</button>
+          </div>
+          <div class="tip" id="latentTip" role="tooltip" hidden>
+            Not available while “right angles at grid points” is on. A latent rotation mixes the two tangents of every grid point,
+            so they stop being perpendicular unless they have the same length. Turn right angles off to rotate the latents.
+          </div>
+        </div>
+        <p class="toolhint" id="toolhint"></p>
+        <div class="controls">
+          <label for="preset">Start from</label>
+          <select id="preset"></select>
+          <label for="nodes">Grid points</label>
+          <select id="nodes"><option value="3">3 × 3</option><option value="5">5 × 5</option><option value="7" selected>7 × 7</option><option value="9">9 × 9</option></select>
+          <label for="bg">Background</label>
+          <select id="bg">
+            <option value="density" selected>density p(x)</option>
+            <option value="gap">orthogonality gap −log sin α</option>
+            <option value="gapw">gap × density (adds up to L_H)</option>
+            <option value="none">none</option>
+          </select>
+          <label for="brush">Drag radius</label>
+          <input id="brush" type="range" min="0" max="2.5" step="0.1" value="0">
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="tOrtho"> right angles at grid points</label>
+          <label><input type="checkbox" id="tExt"> continue beyond the grid</label>
+          <label><input type="checkbox" id="tSamples"> samples</label>
+          <label><input type="checkbox" id="tFine" checked> finer lines</label>
+          <label><input type="checkbox" id="tLog"> log colour scale</label>
+        </div>
+      </section>
+
+      <section>
+        <div class="panel-title">Entropies (nats)</div>
+        <canvas id="ent" aria-label="Manifold entropies"></canvas>
+      </section>
+    </div>
+  </div>
+
+  <div class="formula">
+    <b>Why the lines set the density.</b> Probability is conserved: a small latent cell of area dz₁dz₂ with probability p<sub>z</sub>(z)dz₁dz₂ is
+    carried to the curved cell between neighbouring coordinate lines, whose area is |det J(z)|dz₁dz₂. Here J = [∂x/∂z₁, ∂x/∂z₂] holds the two tangent
+    vectors of the lines, the Bézier handles. Hence <b>p<sub>x</sub>(x) = p<sub>z</sub>(z) / |det J(z)|</b>.
+    <br><br>
+    <b>Entropies.</b> H₁ = H(z₁) + E[log‖∂x/∂z₁‖] is the manifold entropy of coordinate 1. It measures how much spread coordinate 1 carries,
+    and for a linear map it is the log of the standard deviation along that line, up to a constant. EOFlows rank their coordinates by it.
+    The two coordinate entropies add up to more than the entropy of the distribution: H₁ + H₂ = H(x) + L<sub>H</sub>. The gap
+    L<sub>H</sub> = E[log(‖∂x/∂z₁‖‖∂x/∂z₂‖ / |det J|)] = E[−log sin α] ≥ 0, where α is the angle between the lines. It vanishes only where
+    the lines cross at right angles, and it is the quantity EOFlows penalize. The background “gap × density” shows p(x)·(−log sin α), whose integral is L<sub>H</sub>.
+    <b>Rotate latents</b> leaves the density unchanged but changes the lines and L<sub>H</sub>: likelihood alone cannot tell these flows apart.
+    <br><br>
+    <b>The grid's edge.</b> The drawing defines the flow for latents in the square |z₁|, |z₂| ≤ 3, which holds 99.5% of the probability.
+    “Continue beyond the grid” extends every line straight on along its last tangent, out to |z| = 5. Beyond that lies less than one millionth of the probability.
+    This continuation is not checked for folds: the straight continuations of a strongly bent grid can cross each other.
+    The entropies are computed inside the square.
+  </div>
+</main>
+
+<script>
+"use strict";
+// =============================================================================================
+// The flow x = f(z) on z in [-ZMAX, ZMAX]^2 is a bicubic Hermite surface on an n x n node grid.
+// Node k = i*n + j (i: z1 index, j: z2 index) stores P = f(z_k), A = df/dz1, B = df/dz2; the
+// cross derivative C is estimated from neighbouring tangents.  Along every grid line the surface
+// is a cubic Bezier with control points P, P + hA/3, P' - hA'/3, P'.  Outside the square the map
+// is continued linearly along the edge tangents: f(z) = f(c) + J(c)(z - c), c = clamp(z).
+//
+// Every edit is built from the drag-start snapshot as a candidate and accepted only if the map
+// stays invertible on the square: det J > DETMIN on the mesh and a boundary curve that does not
+// cross itself (for a map of a square with det J > 0 this is equivalent to global injectivity).
+// If the full edit fails, a binary search keeps the largest valid fraction of it.
+// =============================================================================================
+const ZMAX = 3, ZEXT = 5, R = 360, DETMIN = 0.01, GAPMAX = Math.log(2);
+const HZ = 0.5 * Math.log(2 * Math.PI * Math.E);
+const DZ = 2 * ZMAX / 192, MIN = 193;          // mesh spacing; vertices per axis inside the square
+const MMAX = Math.round(2 * ZEXT / DZ) + 1;    // 321 vertices per axis with the continuation
+const $ = id => document.getElementById(id);
+const cvD = $('data'), cvL = $('latent'), cvC = $('cbar'), cvE = $('ent');
+
+// ---------- colours ----------
+let col = {}, LUT, SURF;
+function hexRGB(hx) { hx = hx.replace('#', ''); return [0, 2, 4].map(o => parseInt(hx.substr(o, 2), 16)); }
+function buildLUT(stops) {
+  const rgb = stops.map(hexRGB), out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255 * (rgb.length - 1), a = Math.min(Math.floor(t), rgb.length - 2), f = t - a;
+    for (let c = 0; c < 3; c++) out[3*i+c] = rgb[a][c] * (1-f) + rgb[a+1][c] * f;
+  }
+  return out;
+}
+function readColors() {
+  const cs = getComputedStyle(document.body);
+  for (const k of ['surface-1','surface-2','text-primary','text-secondary','text-muted','rule','series-1','series-2','neutral'])
+    col[k] = cs.getPropertyValue('--' + k).trim();
+  const dark = col['surface-1'].toLowerCase() === '#1a1a19';
+  const light = ['#fcfcfb','#cde2fb','#b7d3f6','#9ec5f4','#86b6ef','#6da7ec','#5598e7','#3987e5','#2a78d6','#256abf','#1c5cab','#184f95','#104281','#0d366b'];
+  LUT = buildLUT(dark ? [col['surface-1'], ...light.slice(1).reverse()] : light);
+  SURF = hexRGB(col['surface-1']);
+}
+
+// ---------- surfaces ----------
+function makeSurf(n) {
+  return { n, h: 2 * ZMAX / (n - 1), P: new Float64Array(2*n*n), A: new Float64Array(2*n*n), B: new Float64Array(2*n*n),
+           C: new Float64Array(2*n*n), G: new Float64Array((n-1)*(n-1)*32) };
+}
+function cloneSurf(S) { return { n: S.n, h: S.h, P: S.P.slice(), A: S.A.slice(), B: S.B.slice(), C: S.C.slice(), G: S.G.slice() }; }
+function copyNodes(dst, src) { dst.P.set(src.P); dst.A.set(src.A); dst.B.set(src.B); }
+const zNode = (S, i) => -ZMAX + i * S.h;
+
+function finalize(S) {           // twist C = 1/2 (dA/dz2 + dB/dz1) and the per-cell Hermite geometry
+  const { n, h, P, A, B, C, G } = S;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const k = i*n + j, jm = Math.max(j-1, 0), jp = Math.min(j+1, n-1), im = Math.max(i-1, 0), ip = Math.min(i+1, n-1);
+    for (let c = 0; c < 2; c++)
+      C[2*k+c] = 0.5 * ((A[2*(i*n+jp)+c] - A[2*(i*n+jm)+c]) / ((jp - jm) * h) + (B[2*(ip*n+j)+c] - B[2*(im*n+j)+c]) / ((ip - im) * h));
+  }
+  for (let ci = 0; ci < n-1; ci++) for (let cj = 0; cj < n-1; cj++) {
+    const g = (ci*(n-1) + cj) * 32;
+    for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) {
+      const k = (ci + (p & 1)) * n + (cj + (q & 1));
+      let src, sc;
+      if (p < 2 && q < 2) { src = P; sc = 1; } else if (p < 2) { src = B; sc = h; }
+      else if (q < 2) { src = A; sc = h; } else { src = C; sc = h*h; }
+      G[g + (p*4+q)*2] = src[2*k] * sc; G[g + (p*4+q)*2 + 1] = src[2*k+1] * sc;
+    }
+  }
+}
+const _Hs = new Float64Array(4), _Ht = new Float64Array(4), _dHs = new Float64Array(4), _dHt = new Float64Array(4);
+function herm(s, o)  { const s2 = s*s, s3 = s2*s; o[0] = 2*s3-3*s2+1; o[1] = -2*s3+3*s2; o[2] = s3-2*s2+s; o[3] = s3-s2; }
+function dherm(s, o) { const s2 = s*s; o[0] = 6*s2-6*s; o[1] = -6*s2+6*s; o[2] = 3*s2-4*s+1; o[3] = 3*s2-2*s; }
+// out = [x, y, a1, a2, b1, b2]: position and exact Jacobian columns, also for the linear continuation
+function evalSurf(S, z1, z2, out) {
+  const c1 = Math.min(Math.max(z1, -ZMAX), ZMAX), c2 = Math.min(Math.max(z2, -ZMAX), ZMAX), n = S.n, h = S.h;
+  const u = (c1 + ZMAX) / h, v = (c2 + ZMAX) / h;
+  const ci = Math.min(Math.floor(u), n-2), cj = Math.min(Math.floor(v), n-2), s = u - ci, t = v - cj;
+  herm(s, _Hs); herm(t, _Ht); dherm(s, _dHs); dherm(t, _dHt);
+  const G = S.G, g = (ci*(n-1) + cj) * 32;
+  let x = 0, y = 0, a1 = 0, a2 = 0, b1 = 0, b2 = 0, m1 = 0, m2 = 0;
+  for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) {
+    const gx = G[g + (p*4+q)*2], gy = G[g + (p*4+q)*2 + 1];
+    const w = _Hs[p]*_Ht[q], wa = _dHs[p]*_Ht[q], wb = _Hs[p]*_dHt[q], wab = _dHs[p]*_dHt[q];
+    x += w*gx; y += w*gy; a1 += wa*gx; a2 += wa*gy; b1 += wb*gx; b2 += wb*gy; m1 += wab*gx; m2 += wab*gy;
+  }
+  out[0] = x; out[1] = y; out[2] = a1/h; out[3] = a2/h; out[4] = b1/h; out[5] = b2/h;
+  if (c1 !== z1 || c2 !== z2) {
+    const d1 = z1 - c1, d2 = z2 - c2, f1 = m1/(h*h), f2 = m2/(h*h);   // f12 = d2f/dz1dz2 at c
+    out[0] += out[2]*d1 + out[4]*d2; out[1] += out[3]*d1 + out[5]*d2;
+    if (d1 === 0) { out[2] += d2*f1; out[3] += d2*f2; }   // beyond a z2 edge: dA = d2 * dB/dz1
+    if (d2 === 0) { out[4] += d1*f1; out[5] += d1*f2; }   // beyond a z1 edge: dB = d1 * dA/dz2
+  }
+  return out;
+}
+function projectOrtho(S) {        // turn A and B by half the deviation each until they meet at +90°, lengths kept
+  for (let k = 0; k < S.n*S.n; k++) {
+    const ax = S.A[2*k], ay = S.A[2*k+1], bx_ = S.B[2*k], by_ = S.B[2*k+1];
+    const ta = Math.atan2(ay, ax), tb = Math.atan2(by_, bx_), la = Math.hypot(ax, ay), lb = Math.hypot(bx_, by_);
+    const dev = Math.atan2(Math.sin(tb - ta - Math.PI/2), Math.cos(tb - ta - Math.PI/2));
+    const na = ta + dev/2, nb = na + Math.PI/2;
+    S.A[2*k] = la*Math.cos(na); S.A[2*k+1] = la*Math.sin(na); S.B[2*k] = lb*Math.cos(nb); S.B[2*k+1] = lb*Math.sin(nb);
+  }
+}
+
+// ---------- validity on the square: det J > DETMIN everywhere and a simple boundary ----------
+const _o = new Float64Array(6);
+const bx = new Float64Array(4 * 96 + 1), by = new Float64Array(4 * 96 + 1);
+function segX(ax, ay, bx_, by_, cx, cy, dx, dy) {
+  const d1 = (bx_-ax)*(cy-ay) - (by_-ay)*(cx-ax), d2 = (bx_-ax)*(dy-ay) - (by_-ay)*(dx-ax);
+  if ((d1 > 0 && d2 > 0) || (d1 < 0 && d2 < 0)) return false;
+  const d3 = (dx-cx)*(ay-cy) - (dy-cy)*(ax-cx), d4 = (dx-cx)*(by_-cy) - (dy-cy)*(bx_-cx);
+  return !((d3 > 0 && d4 > 0) || (d3 < 0 && d4 < 0));
+}
+// Evaluate S on the tensor grid z = z0 + g*DZ (g = 0..cnt-1 on both axes), using the product structure:
+// for each row the s-basis is folded into the cell geometry once, then every column costs 4 terms.
+// Fills position and exact Jacobian columns, including the linear continuation outside the square.
+const _ax = { cell: new Int32Array(MMAX), H: new Float64Array(4*MMAX), D: new Float64Array(4*MMAX), d: new Float64Array(MMAX) };
+const _U = new Float64Array(8 * 8 * 2);           // per row: (n-1) cells x 4 q x {value, s-derivative} x 2 coords
+function gridEval(S, z0, cnt, OX, OY, A1, A2, B1, B2) {
+  const n = S.n, h = S.h, G = S.G, ax = _ax, H4 = new Float64Array(4), D4 = new Float64Array(4);
+  for (let g = 0; g < cnt; g++) {
+    const z = z0 + g*DZ, c = Math.min(Math.max(z, -ZMAX), ZMAX), u = (c + ZMAX) / h, ci = Math.min(Math.floor(u), n-2);
+    herm(u - ci, H4); dherm(u - ci, D4);
+    ax.cell[g] = ci; ax.d[g] = z - c;
+    for (let p = 0; p < 4; p++) { ax.H[4*g+p] = H4[p]; ax.D[4*g+p] = D4[p]; }
+  }
+  const ih = 1 / h, ih2 = ih * ih;
+  for (let g1 = 0; g1 < cnt; g1++) {
+    const ci = ax.cell[g1], d1 = ax.d[g1];
+    for (let cj = 0; cj < n-1; cj++) {
+      const gb = (ci*(n-1) + cj) * 32;
+      for (let q = 0; q < 4; q++) {
+        let ux = 0, uy = 0, vx = 0, vy = 0;
+        for (let p = 0; p < 4; p++) {
+          const gx = G[gb + (p*4+q)*2], gy = G[gb + (p*4+q)*2 + 1], hs = ax.H[4*g1+p], ds = ax.D[4*g1+p];
+          ux += hs*gx; uy += hs*gy; vx += ds*gx; vy += ds*gy;
+        }
+        const o = (cj*4 + q) * 4; _U[o] = ux; _U[o+1] = uy; _U[o+2] = vx; _U[o+3] = vy;
+      }
+    }
+    for (let g2 = 0; g2 < cnt; g2++) {
+      const cj = ax.cell[g2], d2 = ax.d[g2], o = cj * 16;
+      let x = 0, y = 0, a1 = 0, a2 = 0, b1 = 0, b2 = 0, m1 = 0, m2 = 0;
+      for (let q = 0; q < 4; q++) {
+        const ht = ax.H[4*g2+q], dt = ax.D[4*g2+q], oo = o + q*4;
+        x += _U[oo]*ht; y += _U[oo+1]*ht; a1 += _U[oo+2]*ht; a2 += _U[oo+3]*ht;
+        b1 += _U[oo]*dt; b2 += _U[oo+1]*dt; m1 += _U[oo+2]*dt; m2 += _U[oo+3]*dt;
+      }
+      a1 *= ih; a2 *= ih; b1 *= ih; b2 *= ih;
+      if (d1 !== 0 || d2 !== 0) {
+        x += a1*d1 + b1*d2; y += a2*d1 + b2*d2;
+        if (d1 === 0) { a1 += d2*m1*ih2; a2 += d2*m2*ih2; }
+        if (d2 === 0) { b1 += d1*m1*ih2; b2 += d1*m2*ih2; }
+      }
+      const k = g1*cnt + g2; OX[k] = x; OY[k] = y; A1[k] = a1; A2[k] = a2; B1[k] = b1; B2[k] = b2;
+    }
+  }
+}
+const vX = new Float32Array(MIN*MIN), vY = new Float32Array(MIN*MIN), vA1 = new Float32Array(MIN*MIN), vA2 = new Float32Array(MIN*MIN),
+      vB1 = new Float32Array(MIN*MIN), vB2 = new Float32Array(MIN*MIN);
+function isValid(S) {
+  finalize(S);
+  gridEval(S, -ZMAX, MIN, vX, vY, vA1, vA2, vB1, vB2);
+  for (let k = 0; k < MIN*MIN; k++) if (vA1[k]*vB2[k] - vA2[k]*vB1[k] < DETMIN) return false;
+  let c = 0; const st = 2, Q = (MIN - 1) / st, E = MIN - 1;     // boundary polygon, counter-clockwise in z
+  const push = (g1, g2) => { const k = g1*MIN + g2; bx[c] = vX[k]; by[c] = vY[k]; c++; };
+  for (let q = 0; q < Q; q++) push(q*st, 0);
+  for (let q = 0; q < Q; q++) push(E, q*st);
+  for (let q = 0; q < Q; q++) push(E - q*st, E);
+  for (let q = 0; q < Q; q++) push(0, E - q*st);
+  for (let a = 0; a < c; a++) {
+    const a1 = (a + 1) % c;
+    const minx = Math.min(bx[a], bx[a1]), maxx = Math.max(bx[a], bx[a1]), miny = Math.min(by[a], by[a1]), maxy = Math.max(by[a], by[a1]);
+    for (let b = a + 2; b < c; b++) {
+      const b1 = (b + 1) % c;
+      if (b1 === a) continue;
+      if (Math.max(bx[b], bx[b1]) < minx || Math.min(bx[b], bx[b1]) > maxx ||
+          Math.max(by[b], by[b1]) < miny || Math.min(by[b], by[b1]) > maxy) continue;
+      if (segX(bx[a], by[a], bx[a1], by[a1], bx[b], by[b], bx[b1], by[b1])) return false;
+    }
+  }
+  return true;
+}
+
+// ---------- state ----------
+let cur = makeSurf(7), cand = makeSurf(7), snap = null, ortho = false;
+function setStatus(msg) { $('status').textContent = msg; }
+function commit(build) {         // apply build(t, cand) for t = 1, or the largest valid t found by bisection
+  if (cand.n !== snap.n) cand = makeSurf(snap.n);
+  build(1, cand);
+  if (isValid(cand)) { [cur, cand] = [cand, cur]; setStatus(''); return 1; }
+  let lo = 0, hi = 1;
+  for (let it = 0; it < 8; it++) { const mid = 0.5 * (lo + hi); build(mid, cand); if (isValid(cand)) lo = mid; else hi = mid; }
+  build(lo, cand); isValid(cand); [cur, cand] = [cand, cur];
+  setStatus('Stopped: further would fold the grid, and a folded grid is not a flow.');
+  return lo;
+}
+
+// ---------- presets ----------
+function svdOrtho(Mx) {           // M V: orthogonal columns with the same M M^T (same Gaussian), det > 0
+  const [a, b, c, d] = Mx, p = a*a + c*c, q = a*b + c*d, r = b*b + d*d;
+  const th = 0.5 * Math.atan2(2*q, p - r), cs = Math.cos(th), sn = Math.sin(th);
+  let N = [a*cs + b*sn, -a*sn + b*cs, c*cs + d*sn, -c*sn + d*cs];
+  if (N[0]*N[3] - N[1]*N[2] < 0) N = [N[0], -N[1], N[2], -N[3]];
+  return N;
+}
+const SHEAR = [0.9, 0.75, 0.0, 0.75], SHO = svdOrtho(SHEAR);
+const PRESETS = {
+  gaussian:   ['Standard Gaussian (straight grid)', (a,b) => [a, b]],
+  stretch:    ['Stretched Gaussian', (a,b) => [1.45*a, 0.55*b]],
+  shear:      ['Sheared Gaussian (slanted lines)', (a,b) => [SHEAR[0]*a + SHEAR[1]*b, SHEAR[2]*a + SHEAR[3]*b]],
+  shearOrtho: ['Same density, right-angled lines', (a,b) => [SHO[0]*a + SHO[1]*b, SHO[2]*a + SHO[3]*b]],
+  banana:     ['Banana', (a,b) => [0.95*a, 0.55*b + 0.28*a*a - 1.0]],
+  // the running example of the explainer page: a Gaussian in polar coordinates, z1 = radius, z2 = angle (drawn 1.5x larger)
+  polar:      ['Bent Gaussian (polar coordinates)', (a,b) => { const S = 1.5, ph = Math.PI/2 + 0.36*b, r = 2.0 + 0.22*a;
+                                                              return [S*r*Math.cos(ph), S*(r*Math.sin(ph) - 2.0 + 0.36)]; }],
+  swirl:      ['Swirl', (a,b) => { const th = 1.1*Math.exp(-(a*a+b*b)/5), c = Math.cos(th), s = Math.sin(th);
+                                    return [0.85*(c*a - s*b), 0.85*(s*a + c*b)]; }],
+};
+function sampleFunction(S, f) {
+  const e = 1e-4;
+  for (let i = 0; i < S.n; i++) for (let j = 0; j < S.n; j++) {
+    const k = i*S.n + j, a = zNode(S, i), b = zNode(S, j), p = f(a, b);
+    const ap = f(a+e, b), am = f(a-e, b), bp = f(a, b+e), bm = f(a, b-e);
+    S.P[2*k] = p[0]; S.P[2*k+1] = p[1];
+    S.A[2*k] = (ap[0]-am[0])/(2*e); S.A[2*k+1] = (ap[1]-am[1])/(2*e);
+    S.B[2*k] = (bp[0]-bm[0])/(2*e); S.B[2*k+1] = (bp[1]-bm[1])/(2*e);
+  }
+  if (ortho) projectOrtho(S);
+}
+function setMap(n, f) {          // replace the map by f on an n x n grid; false if it is not a valid flow
+  const S = makeSurf(n); sampleFunction(S, f);
+  if (!isValid(S)) return false;
+  cur = S; cand = makeSurf(n); selected = -1; update(); return true;
+}
+
+// ---------- mesh over [-MZ, MZ]^2 (MZ = 3, or 5 with the continuation) ----------
+let ext = false, MZ = ZMAX, MM = MIN, OFF = 0;
+const X = new Float32Array(MMAX*MMAX), Y = new Float32Array(MMAX*MMAX), HV = new Float32Array(MMAX*MMAX), Wt = new Float32Array(MMAX*MMAX);
+function setExtent(on) {
+  ext = on; MZ = on ? ZEXT : ZMAX; MM = Math.round(2*MZ/DZ) + 1; OFF = Math.round((MZ - ZMAX) / DZ);
+  for (let g1 = 0; g1 < MM; g1++) for (let g2 = 0; g2 < MM; g2++) {      // true probability mass per vertex
+    const z1 = -MZ + g1*DZ, z2 = -MZ + g2*DZ;
+    Wt[g1*MM + g2] = Math.exp(-0.5*(z1*z1 + z2*z2)) / (2*Math.PI) * DZ * DZ;
+  }
+  LZ = MZ + 0.4; latentImg = null;
+}
+const inside = g => g >= OFF && g <= OFF + MIN - 1;
+let stats = {};
+const JA1 = new Float32Array(MMAX*MMAX), JA2 = new Float32Array(MMAX*MMAX), JB1 = new Float32Array(MMAX*MMAX), JB2 = new Float32Array(MMAX*MMAX);
+function evalMesh(S) {
+  gridEval(S, -MZ, MM, X, Y, JA1, JA2, JB1, JB2);
+  let eA = 0, eB = 0, eD = 0, wsum = 0;
+  for (let g1 = 0; g1 < MM; g1++) {
+    const in1 = inside(g1);
+    for (let g2 = 0; g2 < MM; g2++) {
+      const k = g1*MM + g2, a1 = JA1[k], a2 = JA2[k], b1 = JB1[k], b2 = JB2[k];
+      const na2 = a1*a1 + a2*a2, nb2 = b1*b1 + b2*b2, det = Math.max(Math.abs(a1*b2 - a2*b1), 1e-9);
+      HV[k] = 0.5 * Math.log(na2 * nb2 / (det * det));
+      if (in1 && inside(g2)) {
+        const w = Wt[k], la = 0.5 * Math.log(na2), lb = 0.5 * Math.log(nb2);
+        eA += w*la; eB += w*lb; eD += w*Math.log(det); wsum += w;
+      }
+    }
+  }
+  eA /= wsum; eB /= wsum; eD /= wsum;
+  stats = { H1: HZ + eA, H2: HZ + eB, Hx: 2*HZ + eD, LH: eA + eB - eD };
+}
+
+// ---------- view and pushforward raster ----------
+let VCX = 0, VCY = 0, VL = 4.5;               // view centre and half-width in data units
+let SC = R / (2*VL), PIXAREA = (2*VL/R) ** 2;
+function setView(cx, cy, l) { VCX = cx; VCY = cy; VL = Math.min(Math.max(l, 0.3), 40); SC = R / (2*VL); PIXAREA = (2*VL/R) ** 2; dirtyRaster = true; schedule(); }
+const dens = new Float32Array(R * R), gapb = new Float32Array(R * R);
+// Pushforward density by point sampling: every mesh triangle carries constant density mass / area, and
+// each pixel centre takes the value of the triangle(s) it lies in (overlaps add up).  The triangles tile
+// the image of the grid, so this is exact for the piecewise-linear mesh at any zoom level.
+function rasterize() {
+  dens.fill(0); gapb.fill(0);
+  for (let g1 = 0; g1 < MM-1; g1++) for (let g2 = 0; g2 < MM-1; g2++) {
+    const k0 = g1*MM + g2, k1 = (g1+1)*MM + g2, k2 = (g1+1)*MM + g2 + 1, k3 = g1*MM + g2 + 1;
+    const mq = 0.25 * (Wt[k0] + Wt[k1] + Wt[k2] + Wt[k3]);
+    tri(k0, k1, k2, 0.5*mq); tri(k0, k2, k3, 0.5*mq);
+  }
+}
+// sample points sit a tiny irrational offset away from the pixel centres, so that no sample lies exactly on a
+// mesh edge (shared edges would otherwise count twice when the mesh and the pixel grid are commensurate)
+const JX = 0.5 + 1e-6 * Math.SQRT2, JY = 0.5 + 1e-6 * Math.PI / 3;
+function tri(a, b, c, mass) {
+  const ax = (X[a] - VCX + VL)*SC, ay = (VL - Y[a] + VCY)*SC, bx_ = (X[b] - VCX + VL)*SC, by_ = (VL - Y[b] + VCY)*SC;
+  const cx = (X[c] - VCX + VL)*SC, cy = (VL - Y[c] + VCY)*SC;
+  const x0 = Math.max(0, Math.ceil(Math.min(ax, bx_, cx) - JX)), x1 = Math.min(R-1, Math.floor(Math.max(ax, bx_, cx) - JX));
+  const y0 = Math.max(0, Math.ceil(Math.min(ay, by_, cy) - JY)), y1 = Math.min(R-1, Math.floor(Math.max(ay, by_, cy) - JY));
+  if (x0 > x1 || y0 > y1) return;                       // no pixel centre inside the bounding box
+  const area2 = (bx_-ax)*(cy-ay) - (cx-ax)*(by_-ay);
+  if (Math.abs(area2) < 1e-12) return;
+  const d = mass / (0.5 * Math.abs(area2)), g = (HV[a] + HV[b] + HV[c]) / 3, sg = area2 > 0 ? 1 : -1;
+  for (let py = y0; py <= y1; py++) {
+    const qy = py + JY;
+    for (let px = x0; px <= x1; px++) {
+      const qx = px + JX;
+      const w0 = sg*((bx_-ax)*(qy-ay) - (by_-ay)*(qx-ax)), w1 = sg*((cx-bx_)*(qy-by_) - (cy-by_)*(qx-bx_)), w2 = sg*((ax-cx)*(qy-cy) - (ay-cy)*(qx-cx));
+      if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
+        const k = py*R + px; dens[k] += d; gapb[k] += d * g;
+      }
+    }
+  }
+}
+let vmax = 0.2, vmaxSet = false, logScale = false, bgMode = 'density';
+const bgCanvas = document.createElement('canvas'); bgCanvas.width = R; bgCanvas.height = R;
+const _pct = new Float32Array(Math.ceil(R*R/5));
+function percentile(arr) {
+  let c = 0;
+  for (let k = 0; k < R*R; k += 5) if (arr[k] > 0) _pct[c++] = arr[k];
+  if (!c) return 1;
+  const v = _pct.subarray(0, c).sort();
+  return v[Math.floor(0.995 * (c - 1))] / PIXAREA;
+}
+function paintBackground() {
+  // colour scale frozen during a drag; gap x density uses the density scale times ln 2 (full colour = a 30° crossing at the
+  // density peak), so a grid that is orthogonal up to interpolation residuals stays white instead of being normalised to its maximum
+  if (!drag || !vmaxSet) { vmax = bgMode === 'gapw' ? percentile(dens) * GAPMAX : percentile(dens); vmaxSet = true; }
+  const ctx = bgCanvas.getContext('2d'), img = ctx.createImageData(R, R), dat = img.data;
+  const lmax = Math.log10(vmax), lmin = lmax - 3;
+  const scale = v => logScale ? (v > 0 ? (Math.log10(v) - lmin) / (lmax - lmin) : 0) : v / vmax;
+  for (let k = 0; k < R*R; k++) {
+    let t = -1;
+    if (bgMode === 'density') t = scale(dens[k] / PIXAREA);
+    else if (bgMode === 'gapw') t = scale(gapb[k] / PIXAREA);
+    else if (bgMode === 'gap' && dens[k] > 1e-30) t = gapb[k] / dens[k] / GAPMAX;
+    let r = SURF[0], g = SURF[1], b = SURF[2];
+    if (t >= 0) { const li = Math.round(Math.min(t, 1) * 255) * 3; r = LUT[li]; g = LUT[li+1]; b = LUT[li+2]; }
+    dat[4*k] = r; dat[4*k+1] = g; dat[4*k+2] = b; dat[4*k+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------- drawing ----------
+let S = 560, dpr = 1, LZ = 3.4;
+const SL = 250;
+function sizeCanvases() {
+  dpr = window.devicePixelRatio || 1;
+  S = cvD.getBoundingClientRect().width || 560;
+  cvD.width = Math.round(S*dpr); cvD.height = Math.round(S*dpr);
+  cvL.width = Math.round(SL*dpr); cvL.height = Math.round(SL*dpr);
+  cvC.width = Math.round((cvC.getBoundingClientRect().width || 560) * dpr); cvC.height = Math.round(34*dpr);
+  cvE.width = Math.round((cvE.getBoundingClientRect().width || 300) * dpr); cvE.height = Math.round(130*dpr);
+}
+const toPx = (x, y) => [(x - VCX + VL) / (2*VL) * S, (VL - y + VCY) / (2*VL) * S];
+const fromPx = (px, py) => [px / S * 2*VL - VL + VCX, VL - py / S * 2*VL + VCY];
+const toLz = (a, b) => [(a + LZ) / (2*LZ) * SL, (LZ - b) / (2*LZ) * SL];
+const fromLz = (px, py) => [px / SL * 2*LZ - LZ, LZ - py / SL * 2*LZ];
+
+let selected = -1, hoverZ = null, hoverLine = null, samples = null, showSamples = false, showFine = true, tool = 'point';
+function strokeHalo(ctx, path, color, w) {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = col['surface-1']; ctx.lineWidth = w + 2.5; ctx.stroke(path);
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(path);
+}
+function linePath(fam, l) {           // node line as cubic Bezier segments; fam 0: line of z1 (j = l), fam 1: line of z2 (i = l)
+  const { n, h, P } = cur, T = fam === 0 ? cur.A : cur.B, path = new Path2D();
+  for (let s = 0; s < n - 1; s++) {
+    const k0 = fam === 0 ? s*n + l : l*n + s, k1 = fam === 0 ? (s+1)*n + l : l*n + s + 1;
+    const p0 = toPx(P[2*k0], P[2*k0+1]), p3 = toPx(P[2*k1], P[2*k1+1]);
+    const c1 = toPx(P[2*k0] + h*T[2*k0]/3, P[2*k0+1] + h*T[2*k0+1]/3);
+    const c2 = toPx(P[2*k1] - h*T[2*k1]/3, P[2*k1+1] - h*T[2*k1+1]/3);
+    if (s === 0) path.moveTo(...p0);
+    path.bezierCurveTo(...c1, ...c2, ...p3);
+  }
+  return path;
+}
+// polylines through the mesh for every g with (g - OFF) % step == 0, split into the parts inside and outside the square
+function meshLines(dir, step, skip) {
+  const inner = new Path2D(), outer = new Path2D();
+  const r0 = ((OFF % step) + step) % step;
+  for (let g = r0; g < MM; g += step) {
+    if (skip && (g - OFF) % skip === 0 && inside(g)) continue;
+    let prevIn = null;
+    for (let s = 0; s < MM; s++) {
+      const k = dir === 0 ? s*MM + g : g*MM + s, [px, py] = toPx(X[k], Y[k]);
+      const isIn = inside(g) && inside(s);
+      if (s === 0) { inner.moveTo(px, py); outer.moveTo(px, py); prevIn = isIn; continue; }
+      const segIn = isIn && prevIn;
+      (segIn ? inner : outer).lineTo(px, py); (segIn ? outer : inner).moveTo(px, py);
+      prevIn = isIn;
+    }
+  }
+  return [inner, outer];
+}
+function drawData() {
+  const ctx = cvD.getContext('2d'), { n, h, P, A, B } = cur;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bgCanvas, 0, 0, S, S);
+  const m = (MIN - 1) / (n - 1), fineStep = Math.max(1, Math.round(m / 4));
+  ctx.lineWidth = 1;
+  for (const [dir, color] of [[0, col['series-1']], [1, col['series-2']]]) {
+    if (showFine) {
+      const [inn, out] = meshLines(dir, fineStep, m);
+      ctx.strokeStyle = color; ctx.globalAlpha = 0.45; ctx.stroke(inn);
+      if (ext) { ctx.globalAlpha = 0.2; ctx.stroke(out); }
+    }
+    if (ext) {                         // continuation of the grid lines: dashed
+      const [, out] = meshLines(dir, m, 0);
+      ctx.globalAlpha = 0.8; ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.stroke(out); ctx.setLineDash([]); ctx.lineWidth = 1;
+    }
+  }
+  ctx.globalAlpha = 1;
+  const lines = [];                   // all halos first, then all lines, so crossings do not cut gaps
+  for (const fam of [0, 1]) for (let l = 0; l < n; l++)
+    lines.push([linePath(fam, l), fam === 0 ? col['series-1'] : col['series-2'], hoverLine && hoverLine.fam === fam && hoverLine.l === l ? 4 : 2]);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = col['surface-1'];
+  for (const [path, , w] of lines) { ctx.lineWidth = w + 2.5; ctx.stroke(path); }
+  for (const [path, c, w] of lines) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(path); }
+  if (showSamples && samples) {
+    ctx.fillStyle = col['text-primary']; ctx.globalAlpha = 0.55;
+    for (let s = 0; s < samples.length; s += 2) {
+      if (Math.abs(samples[s]) > MZ || Math.abs(samples[s+1]) > MZ) continue;
+      evalSurf(cur, samples[s], samples[s+1], _o); const [px, py] = toPx(_o[0], _o[1]);
+      ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (tool === 'point') {
+    for (let k = 0; k < n*n; k++) {
+      const [px, py] = toPx(P[2*k], P[2*k+1]);
+      ctx.beginPath(); ctx.arc(px, py, k === selected ? 6 : 4, 0, 2*Math.PI);
+      ctx.fillStyle = k === selected ? col['text-primary'] : col['surface-1']; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = col['text-primary']; ctx.stroke();
+    }
+    if (selected >= 0) for (const [T, color] of [[A, col['series-1']], [B, col['series-2']]]) for (const sg of [1, -1]) {
+      const p = toPx(P[2*selected], P[2*selected+1]);
+      const q = toPx(P[2*selected] + sg*h*T[2*selected]/3, P[2*selected+1] + sg*h*T[2*selected+1]/3);
+      ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q);
+      ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5; ctx.strokeStyle = col['text-primary']; ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.rect(q[0]-5, q[1]-5, 10, 10);
+      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = col['surface-1']; ctx.stroke();
+    }
+  }
+  if ((tool === 'rotate' || tool === 'latent') && drag && drag.pivot) {
+    const [px, py] = toPx(...drag.pivot);
+    ctx.beginPath(); ctx.arc(px, py, 5, 0, 2*Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill();
+  }
+  if (hoverZ && !drag) {
+    evalSurf(cur, hoverZ[0], hoverZ[1], _o);
+    const x = _o[0], y = _o[1], sc = 0.6;
+    arrow(ctx, x, y, x + sc*_o[2], y + sc*_o[3], col['series-1']);
+    arrow(ctx, x, y, x + sc*_o[4], y + sc*_o[5], col['series-2']);
+    const [px, py] = toPx(x, y);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, 2*Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = col['surface-1']; ctx.stroke();
+  }
+}
+function arrow(ctx, x0, y0, x1, y1, color) {
+  const [a, b] = toPx(x0, y0), [c, d] = toPx(x1, y1), ang = Math.atan2(d - b, c - a), hl = 9;
+  const path = new Path2D(); path.moveTo(a, b); path.lineTo(c, d);
+  path.moveTo(c - hl*Math.cos(ang - 0.45), d - hl*Math.sin(ang - 0.45)); path.lineTo(c, d);
+  path.lineTo(c - hl*Math.cos(ang + 0.45), d - hl*Math.sin(ang + 0.45));
+  strokeHalo(ctx, path, color, 2.5);
+}
+let latentImg = null;
+function drawLatent() {
+  const ctx = cvL.getContext('2d'), n = cur.n; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!latentImg) {
+    latentImg = document.createElement('canvas'); latentImg.width = 125; latentImg.height = 125;
+    const c2 = latentImg.getContext('2d'), img = c2.createImageData(125, 125);
+    for (let py = 0; py < 125; py++) for (let px = 0; px < 125; px++) {
+      const [a, b] = fromLz((px + .5) * SL / 125, (py + .5) * SL / 125);
+      const li = Math.round(Math.exp(-0.5*(a*a + b*b)) * 255) * 3, k = 4*(py*125 + px);
+      img.data[k] = LUT[li]; img.data[k+1] = LUT[li+1]; img.data[k+2] = LUT[li+2]; img.data[k+3] = 255;
+    }
+    c2.putImageData(img, 0, 0);
+  }
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(latentImg, 0, 0, SL, SL);
+  if (drag && drag.type === 'latent') {   // the new latent axes in the old frame, during a latent rotation
+    const th = drag.applied || 0, c = Math.cos(th), s = Math.sin(th), ctr = toLz(0, 0), r = SL / (2*LZ) * ZMAX;
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = col['text-secondary'];
+    ctx.beginPath(); ctx.moveTo(ctr[0] - r*c, ctr[1] + r*s); ctx.lineTo(ctr[0] + r*c, ctr[1] - r*s);
+    ctx.moveTo(ctr[0] + r*s, ctr[1] + r*c); ctx.lineTo(ctr[0] - r*s, ctr[1] - r*c); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (ext) {                                 // continuation: grid lines run on to |z| = ZEXT
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.8;
+    const h = cur.h, kmax = Math.floor((ZEXT + 1e-9) / h);
+    for (const fam of [0, 1]) {
+      ctx.strokeStyle = fam === 0 ? col['series-1'] : col['series-2']; ctx.beginPath();
+      for (let q = -kmax; q <= kmax; q++) {
+        const z = q * h;                 // node values are multiples of h (n is odd, so 0 is a node)
+        const inGrid = Math.abs(z) <= ZMAX + 1e-9;
+        const seg = (a0, a1) => { const p0 = fam === 0 ? toLz(a0, z) : toLz(z, a0), p1 = fam === 0 ? toLz(a1, z) : toLz(z, a1); ctx.moveTo(...p0); ctx.lineTo(...p1); };
+        if (inGrid) { seg(-ZEXT, -ZMAX); seg(ZMAX, ZEXT); } else seg(-ZEXT, ZEXT);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const [x0, y0] = toLz(-ZMAX, ZMAX), w = SL / (2*LZ) * 2*ZMAX;
+    ctx.strokeStyle = col['text-muted']; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, w, w);
+  }
+  const lines = [];
+  for (const fam of [0, 1]) for (let l = 0; l < n; l++) {
+    const z = zNode(cur, l), path = new Path2D();
+    path.moveTo(...(fam === 0 ? toLz(-ZMAX, z) : toLz(z, -ZMAX))); path.lineTo(...(fam === 0 ? toLz(ZMAX, z) : toLz(z, ZMAX)));
+    lines.push([path, fam === 0 ? col['series-1'] : col['series-2'], hoverLine && hoverLine.fam === fam && hoverLine.l === l ? 3.5 : 1.5]);
+  }
+  ctx.lineCap = 'round'; ctx.strokeStyle = col['surface-1'];
+  for (const [path, , w] of lines) { ctx.lineWidth = w + 2.5; ctx.stroke(path); }
+  for (const [path, c, w] of lines) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(path); }
+  if (tool === 'point') for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const k = i*n + j, [px, py] = toLz(zNode(cur, i), zNode(cur, j));
+    ctx.beginPath(); ctx.arc(px, py, k === selected ? 4.5 : 2.5, 0, 2*Math.PI);
+    ctx.fillStyle = k === selected ? col['text-primary'] : col['surface-1']; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = col['text-primary']; ctx.stroke();
+  }
+  if (hoverZ && !drag) {
+    const [px, py] = toLz(hoverZ[0], hoverZ[1]), u = SL / (2*LZ) * 0.6;
+    const pa = new Path2D(); pa.moveTo(px, py); pa.lineTo(px + u, py); strokeHalo(ctx, pa, col['series-1'], 2.5);
+    const pb = new Path2D(); pb.moveTo(px, py); pb.lineTo(px, py - u); strokeHalo(ctx, pb, col['series-2'], 2.5);
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, 2*Math.PI); ctx.fillStyle = col['text-primary']; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = col['surface-1']; ctx.stroke();
+  }
+}
+function drawColorbar() {
+  const ctx = cvC.getContext('2d'), w = cvC.width / dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, 34);
+  if (bgMode === 'none') return;
+  const bw = Math.min(240, w - 230), x0 = w - bw - 4;
+  for (let i = 0; i < bw; i++) {
+    const li = Math.round(i / (bw - 1) * 255) * 3;
+    ctx.fillStyle = `rgb(${LUT[li]},${LUT[li+1]},${LUT[li+2]})`; ctx.fillRect(x0 + i, 4, 1.5, 10);
+  }
+  ctx.strokeStyle = col['rule']; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, 4.5, bw - 1, 9);
+  ctx.fillStyle = col['text-secondary']; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'right';
+  if (bgMode === 'gap') {
+    ctx.fillText('gap −log sin α', x0 - 8, 13);
+    ctx.textAlign = 'left'; ctx.fillText('0 (α = 90°)', x0, 28);
+    ctx.textAlign = 'right'; ctx.fillText('≥ 0.69 (α ≤ 30°)', x0 + bw, 28);
+  } else {
+    ctx.fillText(bgMode === 'density' ? 'density p(x)' : 'p(x)·(−log sin α), sums to L_H', x0 - 8, 13);
+    ctx.textAlign = 'left'; ctx.fillText(logScale ? (vmax/1000).toPrecision(2) : '0', x0, 28);
+    ctx.textAlign = 'right'; ctx.fillText(vmax.toPrecision(2), x0 + bw, 28);
+  }
+}
+function drawEntropy() {
+  const ctx = cvE.getContext('2d'), w = cvE.width / dpr, H = 130;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, H);
+  const rows = [['H₁', stats.H1, col['series-1']], ['H₂', stats.H2, col['series-2']],
+                ['H(x)', stats.Hx, col['text-secondary']], ['L_H', stats.LH, col['neutral']]];
+  const lo = Math.min(0, ...rows.map(r => r[1])), hi = Math.max(0.5, ...rows.map(r => r[1]));
+  const lx = 44, rx = w - 52, sx = v => lx + (v - lo) / (hi - lo) * (rx - lx), rowH = 30;
+  ctx.font = '13px system-ui, sans-serif';
+  rows.forEach(([name, v, c], r) => {
+    if (Math.abs(v) < 0.005) v = 0;
+    const y = 8 + r * rowH, x0 = sx(0), x1 = sx(v);
+    ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(Math.min(x0, x1), y, Math.max(Math.abs(x1 - x0), 1), 14, 4); ctx.fill();
+    ctx.fillStyle = col['text-secondary']; ctx.textAlign = 'left'; ctx.fillText(name, 2, y + 12);
+    ctx.fillStyle = col['text-primary']; ctx.fillText(v.toFixed(2), Math.max(x0, x1) + 6, y + 12);
+  });
+  ctx.strokeStyle = col['rule']; ctx.beginPath(); ctx.moveTo(sx(0) + .5, 4); ctx.lineTo(sx(0) + .5, H - 4); ctx.stroke();
+}
+
+// ---------- update loop ----------
+let dirtyMap = true, dirtyRaster = true, pending = false, pendingMove = null;
+function update() { dirtyMap = true; schedule(); }
+function redraw() { schedule(); }
+function schedule() { if (!pending) { pending = true; requestAnimationFrame(frame); } }
+function frame() {
+  pending = false;
+  if (pendingMove) { const pm = pendingMove; pendingMove = null; applyDrag(pm); }
+  if (dirtyMap) { evalMesh(cur); drawEntropy(); dirtyMap = false; dirtyRaster = true; }
+  if (dirtyRaster) { rasterize(); paintBackground(); drawColorbar(); dirtyRaster = false; }
+  drawData(); drawLatent();
+}
+
+// ---------- tools ----------
+const HINTS = {
+  point:  'Drag a grid point. Click a point to show its handles, then drag a handle to turn or stretch its lines (Shift turns both lines). Drag empty space to pan.',
+  line:   'Drag a whole coordinate line along the other lines. This reparametrizes one latent coordinate, x = f(z₁, g(z₂)): an elementwise function. Drag radius moves neighbouring lines too.',
+  move:   'Drag anywhere to move the whole grid.',
+  rotate: 'Drag around the centre to rotate the whole grid in data space.',
+  latent: 'Drag around the centre to rotate the latent space before the flow, x = f(Rz). The density stays the same; the coordinate lines change.',
+};
+let drag = null;
+const wrapAng = a => Math.atan2(Math.sin(a), Math.cos(a));
+function pivotOf(Sf) {           // probability-weighted centre of the nodes
+  let sx = 0, sy = 0, sw = 0;
+  for (let i = 0; i < Sf.n; i++) for (let j = 0; j < Sf.n; j++) {
+    const k = i*Sf.n + j, w = Math.exp(-0.5*(zNode(Sf, i)**2 + zNode(Sf, j)**2)); sx += w*Sf.P[2*k]; sy += w*Sf.P[2*k+1]; sw += w;
+  }
+  return [sx/sw, sy/sw];
+}
+function nearestNodeLine(px, py) {
+  const n = cur.n, m = (MIN - 1) / (n - 1); let best = null, bd = 12*12;
+  for (const fam of [0, 1]) for (let l = 0; l < n; l++) for (let s = OFF; s < OFF + MIN; s++) {
+    const g = OFF + l*m, k = fam === 0 ? s*MM + g : g*MM + s, [qx, qy] = toPx(X[k], Y[k]), d = (qx - px)**2 + (qy - py)**2;
+    if (d < bd) { bd = d; best = { fam, l, along: -MZ + s * DZ }; }
+  }
+  return best;
+}
+function fcSlopes(w, h) {        // monotone (Fritsch-Butland) slopes for knots spaced h
+  const n = w.length, d = [], s = new Float64Array(n);
+  for (let k = 0; k < n-1; k++) d.push((w[k+1] - w[k]) / h);
+  s[0] = d[0]; s[n-1] = d[n-2];
+  for (let k = 1; k < n-1; k++) s[k] = (d[k-1] > 0 && d[k] > 0) ? 2 / (1/d[k-1] + 1/d[k]) : 0;
+  return s;
+}
+function applyDrag(pm) {
+  const { x, y, shift } = pm, d = drag, n = snap.n, h = snap.h, r = +$('brush').value;
+  if (d.type === 'node') {
+    const dx = x - d.start[0], dy = y - d.start[1], ik = Math.floor(d.k / n), jk = d.k % n;
+    commit((t, Cd) => {
+      copyNodes(Cd, snap);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const q = i*n + j;
+        if (r === 0) { if (q === d.k) { Cd.P[2*q] += t*dx; Cd.P[2*q+1] += t*dy; } continue; }
+        const du = zNode(snap, i) - zNode(snap, ik), dv = zNode(snap, j) - zNode(snap, jk), w = t * Math.exp(-(du*du + dv*dv) / (2*r*r));
+        Cd.P[2*q] += dx*w; Cd.P[2*q+1] += dy*w;                      // displacement D(z) = delta w(z) ...
+        Cd.A[2*q] -= dx*w*du/(r*r); Cd.A[2*q+1] -= dy*w*du/(r*r);    // ... and its derivatives
+        Cd.B[2*q] -= dx*w*dv/(r*r); Cd.B[2*q+1] -= dy*w*dv/(r*r);
+      }
+      if (ortho) projectOrtho(Cd);
+    });
+  } else if (d.type === 'handle') {
+    const k = d.k, own = d.which, other = own === 'A' ? 'B' : 'A';
+    const T0 = [snap[own][2*k], snap[own][2*k+1]], O0 = [snap[other][2*k], snap[other][2*k+1]];
+    const T1 = [d.sg * (x - snap.P[2*k]) * 3 / h, d.sg * (y - snap.P[2*k+1]) * 3 / h];
+    const l0 = Math.hypot(...T0), l1 = Math.hypot(...T1), a0 = Math.atan2(T0[1], T0[0]), da = wrapAng(Math.atan2(T1[1], T1[0]) - a0);
+    const coupled = shift || ortho;
+    commit((t, Cd) => {
+      copyNodes(Cd, snap);
+      const a = a0 + t*da, l = l0 + t*(l1 - l0);
+      Cd[own][2*k] = l*Math.cos(a); Cd[own][2*k+1] = l*Math.sin(a);
+      if (coupled) { const c = Math.cos(t*da), s = Math.sin(t*da); Cd[other][2*k] = c*O0[0] - s*O0[1]; Cd[other][2*k+1] = s*O0[0] + c*O0[1]; }
+    });
+  } else if (d.type === 'line') {
+    // latent value w on the crossing curve nearest to the pointer; knot l of g moves to w
+    let bw = d.v, bd = Infinity;
+    const at = w => d.fam === 0 ? evalSurf(snap, d.along, w, _o) : evalSurf(snap, w, d.along, _o);
+    for (let q = 0; q <= 240; q++) {
+      const w = d.v - 4 + 8*q/240; at(w);
+      const dist = (_o[0] - x)**2 + (_o[1] - y)**2; if (dist < bd) { bd = dist; bw = w; }
+    }
+    const delta = bw - d.v, knots = [];
+    for (let q = 0; q < n; q++) knots.push(zNode(snap, q));
+    const wts = knots.map(v => r === 0 ? (Math.abs(v - d.v) < 1e-9 ? 1 : 0) : Math.exp(-((v - d.v)**2) / (2*r*r)));
+    commit((t, Cd) => {
+      const w = knots.map((v, q) => v + t*delta*wts[q]), sl = fcSlopes(w, h);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const k = i*n + j;
+        if (d.fam === 0) evalSurf(snap, knots[i], w[j], _o); else evalSurf(snap, w[i], knots[j], _o);
+        const fa = d.fam === 1 ? sl[i] : 1, fb = d.fam === 0 ? sl[j] : 1;
+        Cd.P[2*k] = _o[0]; Cd.P[2*k+1] = _o[1];
+        Cd.A[2*k] = _o[2]*fa; Cd.A[2*k+1] = _o[3]*fa; Cd.B[2*k] = _o[4]*fb; Cd.B[2*k+1] = _o[5]*fb;
+      }
+      if (ortho) projectOrtho(Cd);
+    });
+  } else if (d.type === 'move') {
+    const dx = x - d.start[0], dy = y - d.start[1];
+    commit((t, Cd) => { copyNodes(Cd, snap); for (let k = 0; k < n*n; k++) { Cd.P[2*k] += t*dx; Cd.P[2*k+1] += t*dy; } });
+  } else if (d.type === 'rotate') {
+    const [cx, cy] = d.pivot, th = wrapAng(Math.atan2(y - cy, x - cx) - Math.atan2(d.start[1] - cy, d.start[0] - cx));
+    commit((t, Cd) => {
+      const c = Math.cos(t*th), s = Math.sin(t*th);
+      for (let k = 0; k < n*n; k++) {
+        const px = snap.P[2*k] - cx, py = snap.P[2*k+1] - cy;
+        Cd.P[2*k] = cx + c*px - s*py; Cd.P[2*k+1] = cy + s*px + c*py;
+        for (const V of ['A', 'B']) { const vx = snap[V][2*k], vy = snap[V][2*k+1]; Cd[V][2*k] = c*vx - s*vy; Cd[V][2*k+1] = s*vx + c*vy; }
+      }
+    });
+  } else if (d.type === 'latent') {
+    const ang = pm.space === 'latent' ? Math.atan2(y, x) - Math.atan2(d.start[1], d.start[0])
+              : Math.atan2(y - d.pivot[1], x - d.pivot[0]) - Math.atan2(d.start[1] - d.pivot[1], d.start[0] - d.pivot[0]);
+    const th = wrapAng(ang);     // dragging counter-clockwise turns the coordinate lines counter-clockwise
+    const used = commit((t, Cd) => {
+      const c = Math.cos(t*th), s = Math.sin(t*th);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const k = i*n + j, u = zNode(snap, i), v = zNode(snap, j);
+        evalSurf(snap, c*u - s*v, s*u + c*v, _o);                   // f(R z), R e1 = (c, s), R e2 = (-s, c)
+        Cd.P[2*k] = _o[0]; Cd.P[2*k+1] = _o[1];
+        Cd.A[2*k] = c*_o[2] + s*_o[4]; Cd.A[2*k+1] = c*_o[3] + s*_o[5];
+        Cd.B[2*k] = -s*_o[2] + c*_o[4]; Cd.B[2*k+1] = -s*_o[3] + c*_o[5];
+      }
+    });
+    d.applied = used * th;
+  }
+  update();
+}
+function startDrag(dd, ev, cv) {
+  snap = cloneSurf(cur); drag = dd; hoverZ = null;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+}
+function ptr(ev, cv) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function startPan(ev, px, py) {
+  drag = { type: 'pan', startPx: [px, py], view0: [VCX, VCY, VL], moved: false };
+  try { cvD.setPointerCapture(ev.pointerId); } catch (e) {}
+}
+cvD.addEventListener('contextmenu', ev => ev.preventDefault());
+cvD.addEventListener('pointerdown', ev => {
+  const [px, py] = ptr(ev, cvD), xy = fromPx(px, py);
+  if (ev.button === 1 || ev.button === 2) { ev.preventDefault(); startPan(ev, px, py); return; }
+  if (tool === 'point') {
+    let best = null, bd = 12;
+    if (selected >= 0) for (const [T, which] of [[cur.A, 'A'], [cur.B, 'B']]) for (const sg of [1, -1]) {
+      const q = toPx(cur.P[2*selected] + sg*cur.h*T[2*selected]/3, cur.P[2*selected+1] + sg*cur.h*T[2*selected+1]/3);
+      const dd = Math.hypot(q[0] - px, q[1] - py); if (dd < bd) { bd = dd; best = { type: 'handle', k: selected, which, sg }; }
+    }
+    if (!best) { bd = 12; for (let k = 0; k < cur.n*cur.n; k++) {
+      const q = toPx(cur.P[2*k], cur.P[2*k+1]), dd = Math.hypot(q[0] - px, q[1] - py); if (dd < bd) { bd = dd; best = { type: 'node', k }; } } }
+    if (!best) { startPan(ev, px, py); return; }
+    if (best.type === 'node') selected = best.k;
+    best.start = xy; startDrag(best, ev, cvD);
+  } else if (tool === 'line') {
+    const nl = nearestNodeLine(px, py);
+    if (!nl) { startPan(ev, px, py); return; }
+    startDrag({ type: 'line', fam: nl.fam, along: nl.along, v: zNode(cur, nl.l), l: nl.l, start: xy }, ev, cvD);
+  } else {
+    startDrag({ type: tool, start: xy, pivot: pivotOf(cur) }, ev, cvD);
+  }
+  redraw();
+});
+cvD.addEventListener('pointermove', ev => {
+  const [px, py] = ptr(ev, cvD), [x, y] = fromPx(px, py);
+  if (drag && drag.type === 'pan') {
+    const dxp = px - drag.startPx[0], dyp = py - drag.startPx[1];
+    if (Math.hypot(dxp, dyp) > 3) drag.moved = true;
+    if (drag.moved) { const [cx, cy, l] = drag.view0; setView(cx - dxp / S * 2*l, cy + dyp / S * 2*l, l); }
+    return;
+  }
+  if (drag) { pendingMove = { x, y, shift: ev.shiftKey, space: 'data' }; schedule(); return; }
+  if (tool === 'line') { hoverLine = nearestNodeLine(px, py); hoverZ = null; redraw(); return; }
+  let bk = -1, bd = 14*14;
+  for (let g1 = 0; g1 < MM; g1 += 2) for (let g2 = 0; g2 < MM; g2 += 2) {
+    const kk = g1*MM + g2, [qx, qy] = toPx(X[kk], Y[kk]), dd = (qx - px)**2 + (qy - py)**2;
+    if (dd < bd) { bd = dd; bk = kk; }
+  }
+  hoverZ = bk >= 0 ? [-MZ + Math.floor(bk / MM)*DZ, -MZ + (bk % MM)*DZ] : null;
+  redraw();
+});
+function endDrag() {
+  if (drag && drag.type === 'pan' && !drag.moved && tool === 'point') selected = -1;
+  if (drag) { drag = null; snap = null; dirtyRaster = true; redraw(); }
+}
+cvD.addEventListener('pointerup', endDrag); cvD.addEventListener('pointercancel', endDrag);
+cvD.addEventListener('pointerleave', () => { if (!drag) { hoverZ = null; hoverLine = null; redraw(); } });
+cvD.addEventListener('wheel', ev => {        // zoom around the cursor
+  ev.preventDefault();
+  const [px, py] = ptr(ev, cvD);
+  zoomAt(px, py, Math.exp(ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0015)));
+}, { passive: false });
+function zoomAt(px, py, factor) {
+  const [x, y] = fromPx(px, py), l = Math.min(Math.max(VL * factor, 0.3), 40);
+  setView(x - (px / S * 2*l - l), y - (l - py / S * 2*l), l);
+}
+function fitView() {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let g1 = OFF; g1 < OFF + MIN; g1 += 4) for (let g2 = OFF; g2 < OFF + MIN; g2 += 4) {
+    const k = g1*MM + g2; x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); y0 = Math.min(y0, Y[k]); y1 = Math.max(y1, Y[k]);
+  }
+  setView((x0 + x1) / 2, (y0 + y1) / 2, 0.56 * Math.max(x1 - x0, y1 - y0, 1));
+}
+$('zIn').addEventListener('click', () => zoomAt(S/2, S/2, 1/1.4));
+$('zOut').addEventListener('click', () => zoomAt(S/2, S/2, 1.4));
+$('zFit').addEventListener('click', fitView);
+cvL.addEventListener('pointerdown', ev => {
+  const [a, b] = fromLz(...ptr(ev, cvL));
+  if (tool === 'latent') { startDrag({ type: 'latent', start: [a, b] }, ev, cvL); redraw(); return; }
+  if (tool !== 'point') return;
+  const i = Math.round((a + ZMAX) / cur.h), j = Math.round((b + ZMAX) / cur.h);
+  selected = (i >= 0 && i < cur.n && j >= 0 && j < cur.n) ? i*cur.n + j : -1; redraw();
+});
+cvL.addEventListener('pointermove', ev => {
+  const [a, b] = fromLz(...ptr(ev, cvL));
+  if (drag && drag.type === 'latent') { pendingMove = { x: a, y: b, space: 'latent' }; schedule(); return; }
+  hoverZ = (Math.abs(a) <= MZ && Math.abs(b) <= MZ) ? [a, b] : null; redraw();
+});
+cvL.addEventListener('pointerup', endDrag); cvL.addEventListener('pointercancel', endDrag);
+cvL.addEventListener('pointerleave', () => { if (!drag) { hoverZ = null; redraw(); } });
+
+// ---------- controls ----------
+const latentBtn = document.querySelector('[data-tool="latent"]'), tip = $('latentTip');
+const latentBlocked = () => latentBtn.getAttribute('aria-disabled') === 'true';
+let tipTimer = null;
+function showTip(ms) { if (!latentBlocked()) return; tip.hidden = false; clearTimeout(tipTimer); if (ms) tipTimer = setTimeout(() => { tip.hidden = true; }, ms); }
+function hideTip() { clearTimeout(tipTimer); tip.hidden = true; }
+latentBtn.addEventListener('mouseenter', () => showTip(0));
+latentBtn.addEventListener('mouseleave', hideTip);
+latentBtn.addEventListener('focus', () => showTip(0));
+latentBtn.addEventListener('blur', hideTip);
+function setTool(t) {
+  if (t === 'latent' && latentBlocked()) { showTip(4000); return; }
+  tool = t; hoverLine = null; selected = -1;
+  for (const b of document.querySelectorAll('#tools button')) b.setAttribute('aria-pressed', b.dataset.tool === t);
+  $('toolhint').textContent = HINTS[t];
+  cvD.style.cursor = { point: 'crosshair', line: 'grab', move: 'move', rotate: 'grab', latent: 'grab' }[t];
+  cvL.style.cursor = t === 'latent' ? 'grab' : 'default';
+  redraw();
+}
+for (const b of document.querySelectorAll('#tools button')) b.addEventListener('click', () => setTool(b.dataset.tool));
+const sel = $('preset');
+for (const [key, [label]] of Object.entries(PRESETS)) { const o = document.createElement('option'); o.value = key; o.textContent = label; sel.appendChild(o); }
+const QS = new URLSearchParams(location.search);
+if (QS.get('embed')) document.body.classList.add('embed');      // ?embed=1: no title, intro or formula box (embedded in the page)
+const START = (() => { const q = QS.get('preset') === 'horseshoe' ? 'polar' : QS.get('preset'); return q && PRESETS[q] ? q : 'banana'; })();   // ?preset=polar
+sel.value = START;
+sel.addEventListener('change', () => {
+  if (!setMap(cur.n, PRESETS[sel.value][1])) setStatus('This shape folds on a ' + cur.n + ' × ' + cur.n + ' grid; choose more grid points.');
+  else setStatus('');
+});
+$('nodes').addEventListener('change', () => {       // resample the current drawing on a new node grid
+  const old = cloneSurf(cur);
+  if (!setMap(+$('nodes').value, (a, b) => { evalSurf(old, a, b, _o); return [_o[0], _o[1]]; })) {
+    $('nodes').value = old.n; setStatus('With fewer grid points this drawing would fold; kept ' + old.n + ' × ' + old.n + '.');
+  } else setStatus('');
+});
+$('tOrtho').addEventListener('change', e => {
+  if (e.target.checked) {
+    const T = cloneSurf(cur); projectOrtho(T);
+    if (!isValid(T)) { e.target.checked = false; setStatus('Right angles would fold this drawing; start from another shape.'); return; }
+    ortho = true; cur = T; cand = makeSurf(T.n); update();
+    latentBtn.setAttribute('aria-disabled', 'true');
+    if (tool === 'latent') setTool('point');
+  } else { ortho = false; latentBtn.removeAttribute('aria-disabled'); hideTip(); }
+  setStatus('');
+});
+$('tExt').addEventListener('change', e => { setExtent(e.target.checked); $('legExt').hidden = !e.target.checked; update(); });
+$('bg').addEventListener('change', e => { bgMode = e.target.value; dirtyRaster = true; schedule(); });
+$('tSamples').addEventListener('change', e => { showSamples = e.target.checked; redraw(); });
+$('tFine').addEventListener('change', e => { showFine = e.target.checked; redraw(); });
+$('tLog').addEventListener('change', e => { logScale = e.target.checked; dirtyRaster = true; schedule(); });
+function makeSamples() {          // fixed-seed standard normal samples
+  let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296, out = [];
+  while (out.length < 3000) {
+    const u = Math.max(rnd(), 1e-12), v = rnd(), r = Math.sqrt(-2*Math.log(u));
+    out.push(r*Math.cos(2*Math.PI*v), r*Math.sin(2*Math.PI*v));
+  }
+  return out;
+}
+window.addEventListener('resize', () => { sizeCanvases(); update(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); latentImg = null; update(); });
+
+readColors(); sizeCanvases(); setExtent(false); samples = makeSamples(); setTool('point');
+const START_N = [3, 5, 7, 9].includes(+QS.get('nodes')) ? +QS.get('nodes') : 7;   // ?nodes=5
+$('nodes').value = START_N;
+setMap(START_N, PRESETS[START][1]);
+
+// hook for automated tests
+window.__flow = {
+  stats: () => stats, frame, setTool, isValid: () => isValid(cloneSurf(cur)),
+  preset: k => { sel.value = k; sel.dispatchEvent(new Event('change')); frame(); },
+  nodes: v => { $('nodes').value = v; $('nodes').dispatchEvent(new Event('change')); frame(); },
+  pdfAt: (x, y) => { const px = Math.floor((x - VCX + VL)*SC), py = Math.floor((VL - y + VCY)*SC); let t = 0;
+                     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) t += dens[(py+dy)*R + px + dx]; return t / 25 / PIXAREA; },
+  gapIntegral: () => { let t = 0; for (let k = 0; k < R*R; k++) t += gapb[k]; return t; },
+  densitySum: () => dens.reduce((a, b) => a + b, 0),
+  evalAt: (a, b) => Array.from(evalSurf(cur, a, b, _o)), nodePx: k => toPx(cur.P[2*k], cur.P[2*k+1]),
+  toPx, toLz, select: k => { selected = k; redraw(); }, n: () => cur.n, view: () => [VCX, VCY, VL], setView, fitView,
+  minDet: () => { let m = Infinity;
+                  for (let g1 = 0; g1 < MIN; g1++) for (let g2 = 0; g2 < MIN; g2++) { evalSurf(cur, -ZMAX+g1*DZ, -ZMAX+g2*DZ, _o); m = Math.min(m, _o[2]*_o[5]-_o[3]*_o[4]); } return m; },
+  orthoErr: () => { let m = 0; for (let k = 0; k < cur.n*cur.n; k++) { const a = [cur.A[2*k], cur.A[2*k+1]], b = [cur.B[2*k], cur.B[2*k+1]];
+                    m = Math.max(m, Math.abs(a[0]*b[0] + a[1]*b[1]) / Math.hypot(...a) / Math.hypot(...b)); } return m; },
+};
+</script>
+</body>
+</html>
