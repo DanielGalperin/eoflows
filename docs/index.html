@@ -314,8 +314,9 @@ footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px; fon
     <h3>Archetypes</h3>
     <p>What does a coordinate do? Set it to a value <span class="math">z<sub>i</sub></span>, keep all others at zero, and decode. The viewer below holds
     the 200 highest-entropy coordinates of the <span class="math">λ = 1</span> model. Click a difference image in the grid to select a coordinate: the
-    face on the left moves along its coordinate line from <span class="math">−A</span> to <span class="math">+A</span>, and the image next to it shows
-    what changes (red: brighter at <span class="math">+A</span>, blue: darker). The leading coordinates change the face as a whole: skin tone and
+    face on the left moves along its coordinate line from <span class="math">z<sub>i</sub> = −4</span> to <span class="math">+4</span>, and the image
+    next to it shows what changes (red: brighter at <span class="math">+4</span>, blue: darker). Small changes are easier to see with a larger
+    <b>amount</b>, which multiplies each pixel's change from the mean face, <span class="math">x(0) + a·(x(z<sub>i</sub>) − x(0))</span>. The leading coordinates change the face as a whole: skin tone and
     brightness, light from one side, the background, hair and gender, a smile, the colour of the light. Further down the ranking the changes become
     local (eyes, mouth, glasses), then generic patterns.</p>
   </div>
@@ -328,7 +329,7 @@ footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px; fon
         <div class="row"><button class="play" id="travPrev" aria-label="previous coordinate">◀</button>
           <input type="number" id="travRank" min="1" max="200" value="1" style="width: 4.5em"><button class="play" id="travNext" aria-label="next coordinate">▶</button>
           <button class="play" id="travPlay">Pause</button></div>
-        <div class="row"><span style="min-width: 5.5em">amount A</span><input type="range" id="travAmp" min="0.5" max="4" step="0.5" value="4"><span id="travAmpVal" style="min-width: 2em">4</span></div>
+        <div class="row"><span style="min-width: 5.5em">amount a</span><input type="range" id="travAmp" min="1" max="8" step="0.5" value="1"><span id="travAmpVal" style="min-width: 2em">1×</span></div>
         <div class="row"><span style="min-width: 5.5em">speed</span><input type="range" id="travSpeed" min="0.25" max="3" step="0.25" value="1"><span id="travSpeedVal" style="min-width: 2em">1×</span></div>
         <p class="caption" id="travInfo"></p>
       </div>
@@ -860,7 +861,7 @@ function drawSpec() {
 // ------------------------------------------------------------------ chapter 7: archetype viewer (top 200 coordinates, lambda = 1)
 // data from assets/celeba_traversals.js (docs/build/export_celeba_faces.py): atlas rows = coordinates by entropy, columns = faces at z = -4 ... +4
 const TRAV = window.EO_TRAV;
-const TV = { pix: null, k: 0, amp: 4, speed: 1, playing: true, phase: 0, last: null, visible: false, raf: null };
+const TV = { pix: null, k: 0, amp: 1, speed: 1, playing: true, phase: 0, last: null, visible: false, raf: null };
 const NF = TRAV.z.length, TK = TRAV.entropy.length, GCOL = 16, GS = 2;
 function travFrame(k, z) {                              // RGB float frame of coordinate k at latent value z, blended between stored frames
   const f = Math.min(NF - 1.0001, Math.max(0, z - TRAV.z[0])), i0 = Math.floor(f), t = f - i0, out = new Float32Array(28 * 28 * 3);
@@ -897,13 +898,17 @@ function travSelect(k) {
   TV.k = Math.max(0, Math.min(TK - 1, k)); $('travRank').value = TV.k + 1;
   $('travTitle').textContent = `coordinate ${TV.k + 1} of ${TK} (by entropy)`;
   $('travInfo').textContent = `Manifold entropy H = ${TRAV.entropy[TV.k].toFixed(2)} nats (noise floor ${SPEC.floor.toFixed(2)}).`;
-  travPut($('travDiff').getContext('2d'), travDiff(TV.k, TV.amp), 0, 0, 8);
-  $('travDiffCap').textContent = `difference x(+${TV.amp}) − x(−${TV.amp})`;
+  travPut($('travDiff').getContext('2d'), travDiff(TV.k, 4), 0, 0, 8);
+  $('travDiffCap').textContent = 'difference x(+4) − x(−4)';
   travDrawGrid(); travDrawAnim();
 }
 function travDrawAnim() {
-  const z = TV.amp * Math.sin(TV.phase);
-  travPut($('travAnim').getContext('2d'), travFrame(TV.k, z), 0, 0, 8);
+  const z = 4 * Math.sin(TV.phase), x = travFrame(TV.k, z);
+  if (TV.amp !== 1) {                                  // amplify each pixel's change from the mean face x(0); clipped for display only
+    const x0 = travFrame(TV.k, 0);
+    for (let i = 0; i < x.length; i++) x[i] = Math.min(255, Math.max(0, x0[i] + TV.amp * (x[i] - x0[i])));
+  }
+  travPut($('travAnim').getContext('2d'), x, 0, 0, 8);
   $('travZ').textContent = `z = ${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}`;
 }
 function travLoop(now) {
@@ -927,7 +932,7 @@ $('travPrev').addEventListener('click', () => travSelect(TV.k - 1));
 $('travNext').addEventListener('click', () => travSelect(TV.k + 1));
 $('travRank').addEventListener('change', e => travSelect((+e.target.value || 1) - 1));
 $('travPlay').addEventListener('click', () => { TV.playing = !TV.playing; $('travPlay').textContent = TV.playing ? 'Pause' : 'Play'; travKick(); });
-$('travAmp').addEventListener('input', e => { TV.amp = +e.target.value; $('travAmpVal').textContent = TV.amp; travSelect(TV.k); });
+$('travAmp').addEventListener('input', e => { TV.amp = +e.target.value; $('travAmpVal').textContent = TV.amp + '×'; travDrawAnim(); });
 $('travSpeed').addEventListener('input', e => { TV.speed = +e.target.value; $('travSpeedVal').textContent = TV.speed + '×'; });
 
 // ------------------------------------------------------------------ show switches
