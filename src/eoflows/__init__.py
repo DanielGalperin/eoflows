@@ -10,7 +10,7 @@ Quick start::
     X_core = eo.bottleneck(flow, X[:16], 10, order)     # reconstruction from the top C = 10 latents
 """
 from . import datasets, metrics, viz
-from .entropy import EntropyTracker, bottleneck, entropy_order, manifold_entropies, noise_floor
+from .entropy import EntropyTracker, bottleneck, entropy_order, manifold_entropies, noise_floor, tweedie
 from .flows import (ActNorm, AffineCoupling, DenseMixing, Flow, Permute, QLUMixing, fc_flow, init_actnorm,
                     linear_flow, random_orthogonal)
 from .loss import EOFlowLoss, eoflow_loss
@@ -21,6 +21,6 @@ __version__ = "0.1.0"
 __all__ = [
     "ActNorm", "AffineCoupling", "DenseMixing", "Flow", "Permute", "QLUMixing", "fc_flow", "linear_flow",
     "init_actnorm", "random_orthogonal", "eoflow_loss", "EOFlowLoss", "fit", "fit_cached", "manifold_entropies",
-    "entropy_order", "noise_floor", "bottleneck", "EntropyTracker",
+    "entropy_order", "noise_floor", "bottleneck", "tweedie", "EntropyTracker",
     "datasets", "metrics", "viz",
 ]

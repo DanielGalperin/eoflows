@@ -18,7 +18,7 @@ import torch
 
 from .flows import Flow
 
-__all__ = ["manifold_entropies", "entropy_order", "noise_floor", "bottleneck",
+__all__ = ["manifold_entropies", "entropy_order", "noise_floor", "bottleneck", "tweedie",
            "EntropyTracker"]
 
 HALF_LOG_2PI = 0.5 * math.log(2 * math.pi)
@@ -80,6 +80,24 @@ def bottleneck(flow: Flow, x: torch.Tensor, C: int, order: torch.Tensor, fill: s
         raise ValueError(fill)
     z[:, order[C:]] = 0
     return flow.inverse(z, c)
+
+
+def tweedie(flow: Flow, x: torch.Tensor, sigma: float, c=None, batch_size: int = 256) -> torch.Tensor:
+    """Denoise ``x`` by one Tweedie step: ``x + sigma^2 * grad_x log p(x)``.
+
+    A flow trained with noise inflation ``sigma`` models the density of the *noisy* data, ``p = p_data * N(0, sigma^2 I)``.
+    For inputs that carry Gaussian noise of exactly this size (noise-inflated data, or samples from the full prior), Tweedie's
+    formula turns its score into the posterior mean of the clean data, ``E[x_clean | x] = x + sigma^2 * grad log p(x)``.
+    One gradient of ``log_prob`` per sample; no training for denoising needed.  For other noise levels it is only approximate.
+    """
+    out = []
+    for i in range(0, x.shape[0], batch_size):
+        xi = x[i:i + batch_size].detach().clone().requires_grad_(True)
+        ci = None if c is None else c[i:i + batch_size]
+        with torch.enable_grad():
+            (g,) = torch.autograd.grad(flow.log_prob(xi, ci).sum(), xi)
+        out.append((xi + sigma ** 2 * g).detach())
+    return torch.cat(out)
 
 
 class EntropyTracker:

@@ -59,7 +59,7 @@ this happens is not yet understood, but the following recipe has proven reliable
 For reference, the paper uses σ = 0.05 for faces, the MNIST notebook 0.1. Noise removes some curvature from the data, and structure finer
 than σ is lost. But it is a powerful bias against overfitting: without it, a flow trained by maximum likelihood on finite data concentrates
 its density on the training points. And much of the noise can be removed again after training, with the inference-time bottleneck
-(`eo.bottleneck`) or a Tweedie denoising step, so it is not as bad as it may seem.
+(`eo.bottleneck`) or one Tweedie denoising step (`eo.tweedie`, notebook 04), so it is not as bad as it may seem.
 
 **λ, the orthogonality weight (`lam`).** The loss is `−log-likelihood + λ · Hadamard gap`, so λ trades expressivity against orthogonality.
 The Hadamard gap is zero exactly when the coordinate lines cross at right angles everywhere.
@@ -80,7 +80,7 @@ describe only what the condition does not explain.
 |---|---|
 | `src/eoflows/flows.py` | coupling flow, QLU mixings, closed-form decoder Jacobian-vector products |
 | `src/eoflows/loss.py` | EOFlow objective with the unbiased one-column estimator of the Hadamard gap |
-| `src/eoflows/entropy.py` | manifold entropies, ordering, noise floor, inference-time bottleneck |
+| `src/eoflows/entropy.py` | manifold entropies, ordering, noise floor, inference-time bottleneck, Tweedie denoising |
 | `src/eoflows/metrics.py` | exact NLL and Hadamard gap for evaluation, orthogonality, sparsity (ENZ), stability across seeds, linearity |
 | `src/eoflows/compat.py` | load models trained with the original FrEIA-based code |
 | `notebooks/` | 01 quickstart in 2D · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor · 04 a conditional EOFlow on MNIST · 05 your own data: spectra with hidden physical parameters · 06 the stability protocol |

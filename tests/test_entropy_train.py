@@ -45,3 +45,12 @@ def test_fit_cached_saves_and_loads(tmp_path):
     f3 = eo.fc_flow(2, blocks=2, width=8, seed=5)                    # other settings: trains again
     eo.fit_cached(f3, X, path, lam=1.0, sigma=0.05, epochs=3, batch_size=100, seed=0)
     assert torch.load(path, weights_only=False)["settings"]["epochs"] == 3
+
+
+def test_tweedie_is_the_wiener_filter_for_a_linear_flow():
+    """Linear flow z = M x: log p(x) = -|Mx|^2 / 2 + const, so the Tweedie step is x - sigma^2 M^T M x."""
+    flow = eo.Flow([eo.DenseMixing(3, W=torch.tensor([[1.0, 0.0, 0.0], [0.5, 2.0, 0.0], [0.0, -1.0, 0.7]]))]).double()
+    x, s = torch.randn(10, 3, dtype=torch.float64), 0.3
+    M = torch.autograd.functional.jacobian(lambda v: flow.encode(v[None])[0], torch.zeros(3, dtype=torch.float64))
+    assert torch.allclose(eo.tweedie(flow, x, s), x - s ** 2 * x @ (M.t() @ M).t(), atol=1e-10)
+    assert all(p.grad is None for p in flow.parameters())             # no parameter gradients accumulated
