@@ -416,7 +416,7 @@ X_core = eo.bottleneck(flow, X, C, order)             # compressed and denoised 
     and training with a small <span class="math">σ</span>, usually need a larger <span class="math">λ</span>. To check a setting, train a second seed
     and compare the coordinates (Chapter 9): those that come back are the ones to trust.</p>
     <p><b>Notebooks.</b> 01 a first EOFlow in two dimensions · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor ·
-    04 a conditional EOFlow on handwritten digits · 05 your own data: spectra with hidden physical parameters · 06 the stability protocol.</p>
+    04 a conditional EOFlow on handwritten digits · 05 your own data: spectra with hidden physical parameters.</p>
     <p><b>Limits.</b> A flow maps a Gaussian onto the data, so data with holes or several separate clusters (different topology) are fitted only
     approximately; if the classes are known, the flow can be conditioned on them (<code>cond_dim</code>, notebook 04). Factors whose effects on the data are not orthogonal are found as orthogonal
     combinations. Fully connected flows scale to a few thousand dimensions; beyond that, convolutional flows are needed.</p>
