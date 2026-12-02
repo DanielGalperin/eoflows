@@ -12,12 +12,18 @@ from scipy.optimize import linear_sum_assignment
 
 from .flows import Flow
 
-__all__ = ["evaluate", "jacobians", "hadamard_gap", "enz", "polar_factor", "stability", "stability_flows", "n_stable", "nonlinearity"]
+__all__ = ["evaluate", "jacobians", "simulator_jacobians", "obliqueness", "hadamard_gap", "enz", "polar_factor", "stability", "stability_flows", "n_stable", "nonlinearity"]
 
 
 @torch.no_grad()
 def jacobians(flow: Flow, x: torch.Tensor, latents: torch.Tensor | None = None, batch_size: int = 64, c=None) -> torch.Tensor:
-    """Decoder Jacobians at the encodings of ``x``: ``[N, D, k]`` with columns for ``latents`` (default all)."""
+    """Decoder Jacobians at the encodings of ``x``: ``[N, D, k]`` with columns for ``latents`` (default all).
+
+    This is the learned coordinate frame at every data point.  Column ``J[n, :, j]`` is the tangent of the coordinate line of
+    latent ``latents[j]`` through ``x[n]``: how the data point changes per unit of that latent.  Its norm is the local scale of
+    the coordinate, its direction (``J / J.norm(dim=1, keepdim=True)``) the local feature direction; ``polar_factor(J)`` gives
+    the nearest orthonormal frame.  Pass ``latents=order[:k]`` (from ``entropy_order``) for the ``k`` leading coordinates.
+    """
     out = []
     for i in range(0, x.shape[0], batch_size):
         ci = None if c is None else c[i:i + batch_size]
@@ -39,6 +45,37 @@ def evaluate(flow: Flow, x: torch.Tensor, c=None, batch_size: int = 256) -> dict
         nll.append(-flow.log_prob(x[i:i + batch_size], ci) / x.shape[1])
         lh.append(hadamard_gap(jacobians(flow, x[i:i + batch_size], batch_size=batch_size, c=ci)))
     return {"nll": torch.cat(nll).mean().item(), "hadamard": torch.cat(lh).mean().item()}
+
+
+def simulator_jacobians(simulator, u: torch.Tensor) -> torch.Tensor:
+    """Jacobians ``[N, D, p]`` of a differentiable simulator at the parameter vectors ``u`` ``[N, p]``.
+
+    ``simulator`` maps one parameter vector ``[p]`` to one (clean) data point ``[D]`` and is written in PyTorch.  Use
+    standardized parameters (unit variance under their distribution), so that the columns are comparable with the latents of a
+    flow.  The result is the ground-truth coordinate frame at every sample, to be checked with :func:`obliqueness` and compared
+    with a learned frame (:func:`jacobians`) by :func:`stability`.
+    """
+    return torch.func.vmap(torch.func.jacrev(simulator))(u)
+
+
+def obliqueness(J: torch.Tensor) -> dict:
+    """How oblique and how degenerate a coordinate frame ``J`` ``[N, D, k]`` is, averaged over the ``N`` points.
+
+    Returns ``{"cos": [k, k] mean |cos| between the columns, "max_cos": the largest off-diagonal entry, "gap": the mean
+    Hadamard gap per column (0 for orthogonal columns), "log_norm": [k] mean log||J_i||}``.
+
+    Use it on the Jacobian of a ground-truth simulator before training.  EOFlows find coordinates that cross at right angles,
+    ranked by entropy, so a generator is recoverable only if (1) its directions are close to orthogonal (small ``max_cos`` and
+    ``gap``); oblique directions come back as orthogonal combinations; and (2) their scales differ (``log_norm`` is, up to a
+    constant, the entropy of a parameter): directions of nearly equal scale span a nearly symmetric subspace, in which every
+    rotation fits about equally well, as for principal components of equal variance.
+    """
+    J = J.double()
+    U = J / J.norm(dim=1, keepdim=True).clamp_min(1e-30)
+    cos = (U.transpose(1, 2) @ U).abs().mean(0)
+    off = cos - torch.diag(torch.diag(cos))
+    return {"cos": cos.float(), "max_cos": off.max().item() if J.shape[2] > 1 else 0.0,
+            "gap": hadamard_gap(J).mean().item(), "log_norm": torch.log(J.norm(dim=1)).mean(0).float()}
 
 
 def hadamard_gap(J: torch.Tensor) -> torch.Tensor:
@@ -83,9 +120,12 @@ def polar_factor(J: torch.Tensor, method: str = "svd", iters: int = 40) -> torch
 
 
 def stability(J_a: torch.Tensor, J_b: torch.Tensor, polar: bool = True) -> dict:
-    """Stability protocol: how well the coordinate grids of two models (e.g. two seeds) agree.
+    """Stability protocol: how well two coordinate frames at the same data points agree.
 
-    ``J_a``, ``J_b``: decoder Jacobians ``[N, D, k]`` of the two models at the *same* data points.
+    ``J_a``, ``J_b``: Jacobians ``[N, D, k_a]`` and ``[N, D, k_b]`` at the *same* data points, e.g. the decoder Jacobians of two
+    models (two seeds), or a ground-truth simulator (:func:`simulator_jacobians`) against a model (:func:`jacobians`); ``k_a``
+    and ``k_b`` may differ.  ``S`` has entries in [0, 1] and rows and columns summing to at most 1 (exactly 1 if the two frames
+    span the same subspace); exact recovery is a permutation.
     Columns are replaced by the polar factor (``polar=True``, recommended), the squared overlaps
     ``S_ij = E_n[(P_i^a . P_j^b)^2]`` are matched by the Hungarian algorithm, and the matched
     values are returned sorted in decreasing order.  Signs and the order of latents do not matter.

@@ -14,6 +14,7 @@ On faces, the coordinates ordered by entropy run from global features (skin tone
 to generic patterns and, at the end, pure noise. The same features come back when the model is trained again from another seed.
 
 * **Interactive introduction:** <https://danielgalperin.github.io/eoflows/>
+* **Applying EOFlows to your own data:** [step-by-step guide](GUIDE.md), with notebook 05 as the worked example
 * **Paper:** Daniel Galperin and Ullrich Köthe, *From Core to Detail: Unsupervised Disentanglement with Entropy-Ordered Flows*,
   [arXiv:2602.06940](https://arxiv.org/abs/2602.06940)
 
@@ -41,6 +42,9 @@ z, order, H = eo.entropy_order(flow, X[:2000])       # latents ranked by manifol
 print(H[order], eo.noise_floor(0.02))                # entropy spectrum and the noise floor it levels off at
 X_core = eo.bottleneck(flow, X[:16], 1, order)       # reconstruction from the top latent (the core)
 ```
+
+For your own data, follow the [step-by-step guide](GUIDE.md): scaling, choosing σ and λ, reading the spectrum, the learned
+coordinate frame at every point (`eo.metrics.jacobians`), and the comparison with a ground-truth simulator.
 
 ## Guide on λ and σ
 

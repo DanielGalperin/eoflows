@@ -38,3 +38,21 @@ def test_newton_schulz_polar_matches_svd():
     P_svd, P_ns = metrics.polar_factor(J), metrics.polar_factor(J, "newton_schulz")
     assert torch.allclose(P_ns, P_svd, atol=1e-4)
     assert torch.allclose(P_ns @ P_ns.transpose(1, 2), torch.eye(20).expand(3, 20, 20), atol=1e-4)
+
+
+def test_simulator_jacobians_and_obliqueness():
+    A = torch.tensor([[2.0, 0.0], [0.0, 1.0], [0.0, 0.0]], dtype=torch.float64)       # orthogonal columns, scales 2 and 1
+    J = eo.metrics.simulator_jacobians(lambda u: A @ u + torch.sin(u).sum() * 0, torch.randn(5, 2, dtype=torch.float64))
+    assert J.shape == (5, 3, 2) and torch.allclose(J, A.expand(5, 3, 2))
+    r = eo.metrics.obliqueness(J)
+    assert r["max_cos"] < 1e-12 and abs(r["gap"]) < 1e-12
+    assert torch.allclose(r["log_norm"], torch.log(torch.tensor([2.0, 1.0])))
+    B = torch.tensor([[1.0, 1.0], [0.0, 1.0]], dtype=torch.float64)                 # 45 degrees apart
+    r = eo.metrics.obliqueness(B.expand(3, 2, 2))
+    assert abs(r["max_cos"] - 2 ** -0.5) < 1e-6 and r["gap"] > 0.1
+
+
+def test_stability_compares_frames_of_different_size():
+    J = torch.randn(4, 6, 3, dtype=torch.float64)
+    out = eo.metrics.stability(J, torch.cat([J, torch.randn(4, 6, 2, dtype=torch.float64)], 2))
+    assert out["S"].shape == (3, 5) and (out["S"].sum(0) <= 1 + 1e-9).all() and (out["S"].sum(1) <= 1 + 1e-9).all()
