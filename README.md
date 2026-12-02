@@ -42,37 +42,32 @@ print(H[order], eo.noise_floor(0.02))                # entropy spectrum and the 
 X_core = eo.bottleneck(flow, X[:16], 1, order)       # reconstruction from the top latent (the core)
 ```
 
-## The two knobs: λ and σ
-
-Everything else (architecture, optimizer, learning rate) can stay at its default. These two settings decide what the coordinates mean.
+## Guide on λ and σ
 
 **σ, the noise inflation (`sigma`).** Every training batch gets fresh Gaussian noise of standard deviation σ. During training, the
-entropy of each latent slowly falls and converges to a minimum, at least to the **noise floor** `eo.noise_floor(sigma)`. If σ is too
-small, training does not converge well and some dimensions get stuck. In practice, there is a window between the largest and the smallest
-entropy a model can learn. It spans several orders of magnitude, enough for most kinds of data, but σ decides where it sits. Why exactly
-this happens is not yet understood, but the following recipe has proven reliable:
+entropy of each latent slowly falls and converges to a minimum, at least to the **noise floor** `eo.noise_floor(sigma)`. If σ is set too
+small, training does not converge well and some dimensions get stuck. Use the following recipe:
 
 1. Scale the data so that typical values are of order one (for images, pixels in [0, 1]).
-2. Start with σ as large as possible, train, and count how many latents end up clearly above the noise floor.
+2. Start with σ as large as possible, e.g. 0.2, train, and count how many latents end up clearly above the noise floor.
 3. Lower σ step by step (for example, halve it), train again, and check whether similar features are learned (`eo.metrics.stability_flows`).
 
 For reference, the paper uses σ = 0.05 for faces, the MNIST notebook 0.1. Noise removes some curvature from the data, and structure finer
 than σ is lost. But it is a powerful bias against overfitting: without it, a flow trained by maximum likelihood on finite data concentrates
 its density on the training points. And much of the noise can be removed again after training, with the inference-time bottleneck
-(`eo.bottleneck`) or one Tweedie denoising step (`eo.tweedie`, notebook 04), so it is not as bad as it may seem.
+(`eo.bottleneck`) or one Tweedie denoising step (`eo.tweedie`, notebook 04).
 
-**λ, the orthogonality weight (`lam`).** The loss is `−log-likelihood + λ · Hadamard gap`, so λ trades expressivity against orthogonality.
-The Hadamard gap is zero exactly when the coordinate lines cross at right angles everywhere.
+**λ, the orthogonality weight (`lam`).** The loss is `−log-likelihood + λ · Hadamard gap`, so λ trades likelihood against orthogonality.
+The Hadamard gap is zero exactly when the coordinate lines cross at right angles everywhere but in practice this is never achieved exactly.
 
 * λ = 1 is the sweet spot: on CelebA it learns the most stable and the sparsest features.
 * Above 1, performance degrades drastically, and the expressivity of the model approaches that of PCA.
 * Lower values (for example 0.1) still give well-orthogonal, interpretable coordinates. Below about 0.01 the model becomes a plain
   normalizing flow, and its coordinates are no longer interpretable.
-* Data on lower-dimensional manifolds, and training with a small σ, usually need a larger λ.
-* Check: train a second seed and compare the coordinates (`eo.metrics.stability_flows`). Coordinates that come back are the ones to trust.
+* Data on lower-dimensional manifolds, and training with a small σ, usually need a large λ.
+* Check: train a second seed and compare the coordinates (`eo.metrics.stability_flows`). Trust coordinates that are reproducible.
 
-Known variables (for example class labels) can be given to the flow as a condition (`cond_dim`, notebook 04); the coordinates then
-describe only what the condition does not explain.
+Known variables (for example class labels) can be given to the flow as a condition (`cond_dim`, notebook 04).
 
 ## Contents
 
