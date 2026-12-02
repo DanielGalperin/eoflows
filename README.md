@@ -82,7 +82,7 @@ Known variables (for example class labels) can be given to the flow as a conditi
 | `src/eoflows/entropy.py` | manifold entropies, ordering, noise floor, inference-time bottleneck, switching off features, Tweedie denoising |
 | `src/eoflows/metrics.py` | exact NLL and Hadamard gap for evaluation, orthogonality, sparsity (ENZ), stability across seeds, linearity |
 | `src/eoflows/compat.py` | load models trained with the original FrEIA-based code |
-| `notebooks/` | 01 quickstart in 2D · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor · 04 a conditional EOFlow on MNIST · 05 your own data: spectra with hidden physical parameters and an instrument effect you can switch off. 01–03 run in a few minutes on a CPU, 04 and 05 in 6–12 minutes on a GPU |
+| `notebooks/` | 01 quickstart in 2D · 02 rotation ambiguity and seed stability · 03 the linear limit: PCA and the noise floor · 04 a conditional EOFlow on MNIST · 05 your own data: spectra with hidden physical parameters and an instrument effect you can switch off. 01–03 run in a few minutes on a CPU, 04 and 05 in about 12 minutes each on a GPU (05 trains two small models) |
 | `docs/` | the interactive page; `docs/build/` regenerates its models |
 | `paper/` | reproduction of the CelebA experiments (data preparation, training, evaluation) |
 | `tests/` | `pytest` (CPU, ~15 s) |
