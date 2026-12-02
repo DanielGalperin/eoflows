@@ -104,7 +104,12 @@ X_clean = eo.tweedie(flow, X_noisy, SIGMA)          # one Tweedie step: removes 
 ```
 
 The bottleneck size `C` is chosen after training: from the spectrum, or by the error on held-out data. Powers of two
-(16, 32, 64, ...) are a practical grid.
+(16, 32, 64, ...) are a practical grid. To remove particular features instead, such as the coordinates of an instrument effect,
+set exactly those to zero (notebook 06):
+
+```python
+X_corrected = eo.switch_off(flow, X_noisy, torch.cat([order[C:], instrument_coords]))
+```
 
 ## 7. Interpret the coordinates
 

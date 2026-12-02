@@ -54,3 +54,9 @@ def test_tweedie_is_the_wiener_filter_for_a_linear_flow():
     M = torch.autograd.functional.jacobian(lambda v: flow.encode(v[None])[0], torch.zeros(3, dtype=torch.float64))
     assert torch.allclose(eo.tweedie(flow, x, s), x - s ** 2 * x @ (M.t() @ M).t(), atol=1e-10)
     assert all(p.grad is None for p in flow.parameters())             # no parameter gradients accumulated
+
+
+def test_switch_off_generalizes_the_bottleneck(small_flow):
+    x, order = torch.randn(4, 5, dtype=torch.float64), torch.tensor([3, 0, 4, 1, 2])
+    assert torch.allclose(eo.switch_off(small_flow, x, []), x, atol=1e-10)
+    assert torch.allclose(eo.switch_off(small_flow, x, order[2:]), eo.bottleneck(small_flow, x, 2, order), atol=1e-12)

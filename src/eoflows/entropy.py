@@ -18,7 +18,7 @@ import torch
 
 from .flows import Flow
 
-__all__ = ["manifold_entropies", "entropy_order", "noise_floor", "bottleneck", "tweedie",
+__all__ = ["manifold_entropies", "entropy_order", "noise_floor", "bottleneck", "switch_off", "tweedie",
            "EntropyTracker"]
 
 HALF_LOG_2PI = 0.5 * math.log(2 * math.pi)
@@ -81,6 +81,19 @@ def bottleneck(flow: Flow, x: torch.Tensor, C: int, order: torch.Tensor, fill: s
     if fill != "zero":
         raise ValueError(fill)
     z[:, order[C:]] = 0
+    return flow.inverse(z, c)
+
+
+@torch.no_grad()
+def switch_off(flow: Flow, x: torch.Tensor, latents, c=None) -> torch.Tensor:
+    """Reconstruct ``x`` with the given ``latents`` set to zero (their prior mean), all others kept.
+
+    The selective form of :func:`bottleneck`: remove particular features, for example the coordinates that describe an
+    instrument effect (notebook 06), wherever they sit in the entropy ranking.  Combine with a bottleneck by also passing
+    the detail coordinates, e.g. ``latents = torch.cat([order[C:], instrument])``.
+    """
+    z = flow.encode(x, c)
+    z[:, torch.as_tensor(latents, dtype=torch.long)] = 0
     return flow.inverse(z, c)
 
 
