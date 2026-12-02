@@ -20,6 +20,7 @@ ap.add_argument("--epochs", type=int, default=100); ap.add_argument("--seed", ty
 ap.add_argument("--batch", type=int, default=512); ap.add_argument("--lr", type=float, default=6e-4)
 ap.add_argument("--blocks", type=int, default=12); ap.add_argument("--width", type=int, default=1024)
 ap.add_argument("--mixing", default="qlu"); ap.add_argument("--device", default="cuda")
+ap.add_argument("--final_mixings", type=int, default=1, help="stacked QLU maps at the latent end (paper: 1; see fc_flow)")
 ap.add_argument("--optimizer", default="schedulefree", choices=["schedulefree", "adam"])
 args = ap.parse_args()
 os.makedirs(args.out, exist_ok=True)
@@ -28,7 +29,8 @@ torch.manual_seed(args.seed); np.random.seed(args.seed)
 dev = torch.device(args.device)
 X = torch.from_numpy(np.load(os.path.join(args.data, "celeba28_train_uint8.npy"))).to(dev)      # uint8 on the GPU, 380 MB
 N, D = X.shape
-flow = eo.fc_flow(D, blocks=args.blocks, width=args.width, mixing=args.mixing, seed=args.seed, final_mixings=1).to(dev)
+flow = eo.fc_flow(D, blocks=args.blocks, width=args.width, mixing=args.mixing, seed=args.seed,
+                   final_mixings=args.final_mixings).to(dev)
 if args.optimizer == "schedulefree":
     import schedulefree
     opt = schedulefree.AdamWScheduleFree(flow.parameters(), lr=args.lr, warmup_steps=100)
@@ -39,7 +41,9 @@ ckpt = os.path.join(args.out, "latest.pt")
 if os.path.exists(ckpt):
     st = torch.load(ckpt, map_location=dev)
     flow.load_state_dict(st["model"]); opt.load_state_dict(st["opt"]); start, hist = st["epoch"], st["hist"]
-    torch.set_rng_state(st["rng"]); print("resumed at epoch", start)
+    torch.set_rng_state(st["rng"])
+    if "cuda_rng" in st and dev.type == "cuda": torch.cuda.set_rng_state(st["cuda_rng"], dev)   # noise and permutations are drawn on the GPU
+    print("resumed at epoch", start)
 else:
     eo.init_actnorm(flow, X[torch.randperm(N, device=dev)[:4096]].float() / 255 + args.sigma * torch.randn(4096, D, device=dev))
 json.dump(vars(args), open(os.path.join(args.out, "config.json"), "w"), indent=1)
@@ -56,7 +60,8 @@ for ep in range(start, args.epochs):
         acc += torch.stack([out.loss.detach(), out.nll, out.hadamard])
     loss, nll, had = (acc / steps).tolist(); hist.append(dict(epoch=ep + 1, loss=loss, nll=nll, hadamard=had, sec=time.time() - t0))
     print(f"epoch {ep + 1}/{args.epochs}  NLL/D {nll:.4f}  L_H/D {had:.4f}  {time.time() - t0:.0f} s", flush=True)
-    torch.save({"model": flow.state_dict(), "opt": opt.state_dict(), "epoch": ep + 1, "hist": hist, "rng": torch.get_rng_state()}, ckpt)
+    torch.save({"model": flow.state_dict(), "opt": opt.state_dict(), "epoch": ep + 1, "hist": hist, "rng": torch.get_rng_state(),
+                "cuda_rng": torch.cuda.get_rng_state(dev) if dev.type == "cuda" else None}, ckpt)
 flow.eval()
 if hasattr(opt, "eval"): opt.eval()                     # swap in the schedule-free average
 torch.save(flow.state_dict(), os.path.join(args.out, "model.pt"))

@@ -26,6 +26,8 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
               Start as large as possible, count the latents above the noise floor, then lower it (e.g. halve it) and check
               that similar features are learned; too small a ``sigma`` lets some latents get stuck in training.
     cond:     conditions ``[N, cond_dim]`` for a conditional flow (e.g. one-hot labels), row-aligned with ``data``.
+    seed:     seeds the batches, the noise and the ActNorm initialisation; the initial weights come from ``fc_flow(seed=...)``,
+              so pass a seed to both for a reproducible run.
     optimizer: ``"schedulefree"`` (default: schedule-free AdamW with ``warmup`` steps, as in the paper's CelebA runs;
               the averaged weights are swapped in at the end) or ``"adam"`` (with ``schedule``).  On MNIST the
               schedule-free average beat Adam with a cosine schedule and clearly beat Adam at a constant lr.
@@ -33,7 +35,8 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
     grad_clip: maximal gradient norm, or ``None`` (default, no clipping).
 
     Returns a history dict with per-epoch ``loss``, ``nll`` and ``hadamard`` (all per dimension),
-    and, with ``track_entropy``, the running per-latent entropy estimates ``entropy`` [epochs, D].  All of these are
+    and the running per-latent entropy estimates ``entropy`` [snapshots, D] (``None`` without ``track_entropy`` or for
+    ``lam = 0``, where no Jacobian columns are sampled).  All of these are
     measured on the training weights; with schedule-free AdamW the returned (averaged) model can lag behind them early
     in training.
     """
@@ -89,9 +92,7 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
                 sched.step()
             sums += torch.stack([out.loss.detach(), out.nll, out.hadamard])
             if tracker is not None:
-                with torch.no_grad():
-                    z = flow.encode(x, c)
-                tracker.update(out.index, out.log_norm, z)
+                tracker.update(out.index, out.log_norm, out.z)        # quantities the loss computed anyway, on the device
         loss, nll, had = (sums / steps_per_epoch).tolist()
         hist["loss"].append(loss); hist["nll"].append(nll); hist["hadamard"].append(had)
         hist["time"].append(time.time() - t0)
@@ -101,8 +102,7 @@ def fit(flow: Flow, data: torch.Tensor, lam: float = 1.0, sigma: float = 0.05, e
             print(f"epoch {ep + 1:4d}/{epochs}  loss {loss:.4f}  nll {nll:.4f}  L_H/D {had:.4f}  ({hist['time'][-1]:.0f} s)")
         if callback is not None:
             callback(ep, flow, hist)
-    if tracker is not None:
-        hist["entropy"] = torch.stack(tracker.history) if tracker.history else None
+    hist["entropy"] = torch.stack(tracker.history) if tracker is not None and tracker.history else None
     if optimizer == "schedulefree":
         opt.eval()                                             # swap in the averaged weights
     flow.eval()

@@ -391,8 +391,8 @@ footer { border-top: 1px solid var(--rule); margin-top: 48px; padding: 24px; fon
   </div>
   <div class="prose"><div class="code">import eoflows as eo
 
-flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=256)
-eo.fit(flow, X, lam=1.0, sigma=0.05, epochs=100)      # sigma: noise level / precision of your data
+flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=256, seed=0)
+eo.fit(flow, X, lam=1.0, sigma=0.05, epochs=100, seed=0)   # sigma: noise inflation, lam: orthogonality
 
 z, order, H = eo.entropy_order(flow, X[:2000])        # coordinates ranked by manifold entropy
 print(H[order], eo.noise_floor(0.05))                 # entropy spectrum: where does it level off at the floor?

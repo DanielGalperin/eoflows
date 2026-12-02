@@ -35,6 +35,7 @@ class EOFlowLoss:
     hadamard: torch.Tensor      # unbiased estimate of L_H / D
     index: torch.Tensor | None  # sampled column per sample, for entropy tracking (None for lam = 0)
     log_norm: torch.Tensor | None  # log||J_i|| of the sampled columns
+    z: torch.Tensor | None = None  # latents of the batch (detached), for entropy tracking
 
 
 def hadamard_terms(flow: Flow, z: torch.Tensor, index: torch.Tensor | None = None, c=None) -> tuple[torch.Tensor, torch.Tensor]:
@@ -59,8 +60,8 @@ def eoflow_loss(flow: Flow, x: torch.Tensor, lam: float = 1.0, index: torch.Tens
     B, D = z.shape
     nll = 0.5 * (z * z).sum(1) + 0.5 * D * LOG2PI - logdet              # [B]
     if lam == 0:
-        return EOFlowLoss(nll.mean() / D, nll.mean().detach() / D, torch.zeros((), device=x.device), None, None)
+        return EOFlowLoss(nll.mean() / D, nll.mean().detach() / D, torch.zeros((), device=x.device), None, None, z.detach())
     index, log_norm = hadamard_terms(flow, z, index, c)
     lh = D * log_norm + logdet                     # unbiased per-sample L_H (log|det J_dec(z)| = -logdet of the encoder)
     loss = (nll + lam * lh).mean() / D
-    return EOFlowLoss(loss, nll.mean().detach() / D, lh.mean().detach() / D, index, log_norm.detach())
+    return EOFlowLoss(loss, nll.mean().detach() / D, lh.mean().detach() / D, index, log_norm.detach(), z.detach())

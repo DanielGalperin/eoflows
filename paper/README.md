@@ -41,9 +41,11 @@ Models trained with the original FrEIA-based code load with `eoflows.compat.from
 python evaluate.py --data data/ --runs runs/eoflow_lam1_s103 runs/eoflow_lam1_s105 runs/eoflow_lam1_s106
 ```
 
-For each run: held-out NLL/D and Hadamard gap L_H/D, the manifold-entropy spectrum with the noise floor, and ENZ sparsity
-of the 300 highest-entropy coordinates. For each pair of runs: the stability protocol, that is, polar factors of the full decoder
-Jacobians at 256 training images, Hungarian matching, and the count of matched values ≥ 0.5. Definitions are in the paper's
+For each run: held-out NLL/D and Hadamard gap L_H/D on noise-inflated validation images (the density the flow models), and, at
+clean training images, the manifold-entropy spectrum with the noise floor and ENZ sparsity of the 300 highest-entropy coordinates.
+For each pair of runs: the stability protocol at the same clean training images, that is, polar factors of the full decoder
+Jacobians at 256 images, Hungarian matching, and the count of matched values ≥ 0.5. The architecture is read from each run's
+`config.json`; `train_celeba.py --final_mixings 4` trains the variant with four final QLU maps (see `fc_flow`). Definitions are in the paper's
 appendix "Jacobian-based metrics" and in `eoflows/metrics.py`.
 
 ## Not included

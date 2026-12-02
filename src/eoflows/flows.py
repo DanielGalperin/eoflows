@@ -353,7 +353,8 @@ def fc_flow(dim: int, blocks: int = 12, width: int = 1024, hidden_layers: int = 
     mixing: maps between the blocks: ``"qlu"`` (learnable, default), ``"fixed"`` (random rotations, not trained),
             ``"dense"`` (learnable dense matrices) or ``"none"`` (permutations only).
     cond_dim: size of an optional condition vector (e.g. a one-hot class label) fed to every coupling network.
-    final_mixings: number of stacked learnable QLU maps (random Q) at the latent end.  Four (default) gave a better
+    final_mixings: number of stacked maps at the latent end, of the same kind as ``mixing`` (learnable QLU maps with random
+            Q for ``"qlu"`` and ``"none"``, fixed rotations for ``"fixed"``, dense maps for ``"dense"``).  Four (default) gave a better
             likelihood than one on CelebA and MNIST; the paper's CelebA models use ``final_mixings=1``.  ``mixing="none",
             final_mixings=4`` (permutations between blocks, four final maps) matched or beat the paper's architecture
             on CelebA (better NLL and stability, 36 % fewer parameters, 1.7x faster).

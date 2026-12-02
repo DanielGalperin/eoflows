@@ -3,8 +3,8 @@
 Quick start::
 
     import eoflows as eo
-    flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=256)
-    eo.fit(flow, X, lam=1.0, sigma=0.05, epochs=200)
+    flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=256, seed=0)   # seed: initial weights
+    eo.fit(flow, X, lam=1.0, sigma=0.05, epochs=200, seed=0)         # seed: batches and noise
     z, order, H = eo.entropy_order(flow, X[:1000])      # latents ranked by manifold entropy
     print(H[order], eo.noise_floor(0.05))               # entropy spectrum: choose C where it levels off at the noise floor
     X_core = eo.bottleneck(flow, X[:16], 10, order)     # reconstruction from the top C = 10 latents

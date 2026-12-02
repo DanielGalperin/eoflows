@@ -34,8 +34,8 @@ pip install -r requirements.txt   # everything for the notebooks (adds jupyter a
 import eoflows as eo
 
 X = eo.datasets.two_moons(8000)                      # any float tensor [N, D]
-flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=64)
-eo.fit(flow, X, lam=1.0, sigma=0.02, epochs=60)      # EOFlow loss: -log-likelihood + lam * Hadamard gap
+flow = eo.fc_flow(dim=X.shape[1], blocks=8, width=64, seed=0)      # seed: initial weights
+eo.fit(flow, X, lam=1.0, sigma=0.02, epochs=60, seed=0)             # seed: batches and noise; loss: -log-lik. + lam * Hadamard gap
 
 z, order, H = eo.entropy_order(flow, X[:2000])       # latents ranked by manifold entropy (core first)
 print(H[order], eo.noise_floor(0.02))                # entropy spectrum and the noise floor it levels off at

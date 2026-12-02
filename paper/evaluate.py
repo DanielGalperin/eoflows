@@ -2,9 +2,11 @@
 
     python evaluate.py --data data/ --runs runs/eoflow_lam1_s103 runs/eoflow_lam1_s104 ... [--out eval.json]
 
-Per run: held-out NLL/D and L_H/D (noise-inflated validation images, sigma = 0.05), the manifold-entropy spectrum and the
-noise floor, and ENZ sparsity of the 300 highest-entropy coordinates.  For every pair of runs: the stability
-protocol (polar factors of the full decoder Jacobians at 256 training images, Hungarian matching, count >= 0.5).
+Per run: held-out NLL/D and L_H/D on noise-inflated validation images (sigma = 0.05, the density the flow models), and, at
+clean training images (the Jacobians at the data points), the manifold-entropy spectrum with the noise floor and the ENZ
+sparsity of the 300 highest-entropy coordinates.  For every pair of runs: the stability protocol at the same clean training
+images (polar factors of the full decoder Jacobians at 256 images, Hungarian matching, count >= 0.5).  The architecture
+(blocks, width, mixing, final_mixings) is read from each run's config.json.
 """
 import argparse, itertools, json, os
 import numpy as np
@@ -26,7 +28,8 @@ Xt = torch.from_numpy(np.load(os.path.join(args.data, "celeba28_train_uint8.npy"
 
 def load(run):
     cfg = json.load(open(os.path.join(run, "config.json")))
-    f = eo.fc_flow(2352, blocks=cfg["blocks"], width=cfg["width"], mixing=cfg["mixing"], seed=cfg["seed"], final_mixings=1).to(dev)
+    f = eo.fc_flow(Xt.shape[1], blocks=cfg["blocks"], width=cfg["width"], mixing=cfg["mixing"], seed=cfg["seed"],
+                   final_mixings=cfg.get("final_mixings", 1)).to(dev)            # 1 for runs from before the flag
     f.load_state_dict(torch.load(os.path.join(run, "model.pt"), map_location=dev)); return f.eval()
 
 

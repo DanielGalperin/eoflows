@@ -28,8 +28,9 @@ HALF_LOG_2PI = 0.5 * math.log(2 * math.pi)
 def manifold_entropies(flow: Flow, x: torch.Tensor, batch_size: int = 64, chunk: int = 256, c=None) -> torch.Tensor:
     """Exact per-latent manifold entropies ``H_i`` (nats), averaged over the rows of ``x``.
 
-    Evaluates all ``D`` Jacobian columns at every sample: ``N * D`` JVPs in total.
+    Evaluates all ``D`` Jacobian columns at every sample: ``N * D`` JVPs in total.  The flow's train/eval mode is restored.
     """
+    was_training = flow.training
     flow.eval()
     D = x.shape[1]
     nlz = torch.zeros(D, dtype=torch.float64)
@@ -42,6 +43,7 @@ def manifold_entropies(flow: Flow, x: torch.Tensor, batch_size: int = 64, chunk:
         nlz += (0.5 * z * z + HALF_LOG_2PI).sum(0).double().cpu()
         lnorm += (0.5 * torch.log((J * J).sum(1) + 1e-30)).sum(0).double().cpu()
         n += z.shape[0]
+    flow.train(was_training)
     return ((nlz + lnorm) / n).float()
 
 
@@ -102,7 +104,8 @@ def tweedie(flow: Flow, x: torch.Tensor, sigma: float, c=None, batch_size: int =
 
 class EntropyTracker:
     """Running per-latent estimate of ``E[log||J_i||]`` from the columns the stochastic loss samples
-    anyway (zero extra cost); add ``E[-log N(z_i)]`` to get manifold entropies during training.
+    anyway, plus ``E[-log N(z_i)]`` from its latents: manifold entropies during training at almost no cost (a few
+    vector operations on the device per step; the history is copied to the CPU once per snapshot).
 
     ``update(index, log_norm, z)`` once per step; ``entropies()`` returns the current estimate
     (``nan`` for latents never sampled).  ``snapshot()`` appends it to ``history``.
@@ -110,24 +113,25 @@ class EntropyTracker:
 
     def __init__(self, dim: int, momentum: float = 0.99):
         self.dim, self.m = dim, momentum
-        self.lnorm = torch.full((dim,), float("nan"))
-        self.nlz = torch.full((dim,), float("nan"))
+        self.lnorm = self.nlz = None                                     # created on the device of the first update
         self.history: list[torch.Tensor] = []
 
     @torch.no_grad()
     def update(self, index: torch.Tensor, log_norm: torch.Tensor, z: torch.Tensor) -> None:
-        index, log_norm = index.cpu(), log_norm.float().cpu()
-        s = torch.zeros(self.dim).index_add_(0, index, log_norm)
-        c = torch.zeros(self.dim).index_add_(0, index, torch.ones_like(log_norm))
-        seen = c > 0
-        mean = s[seen] / c[seen]
-        old = self.lnorm[seen]
-        self.lnorm[seen] = torch.where(torch.isnan(old), mean, self.m * old + (1 - self.m) * mean)
-        nl = (0.5 * z.float() ** 2 + HALF_LOG_2PI).mean(0).cpu()
+        dev, log_norm = log_norm.device, log_norm.float()
+        if self.lnorm is None:
+            self.lnorm = torch.full((self.dim,), float("nan"), device=dev)
+            self.nlz = torch.full((self.dim,), float("nan"), device=dev)
+        s = torch.zeros(self.dim, device=dev).index_add_(0, index, log_norm)
+        c = torch.zeros(self.dim, device=dev).index_add_(0, index, torch.ones_like(log_norm))
+        mean = s / c.clamp_min(1)
+        upd = torch.where(torch.isnan(self.lnorm), mean, self.m * self.lnorm + (1 - self.m) * mean)
+        self.lnorm = torch.where(c > 0, upd, self.lnorm)                 # without boolean indexing: no host sync
+        nl = (0.5 * z.float() ** 2 + HALF_LOG_2PI).mean(0)
         self.nlz = torch.where(torch.isnan(self.nlz), nl, self.m * self.nlz + (1 - self.m) * nl)
 
     def entropies(self) -> torch.Tensor:
-        return self.nlz + self.lnorm
+        return (self.nlz + self.lnorm).cpu() if self.lnorm is not None else torch.full((self.dim,), float("nan"))
 
     def snapshot(self) -> None:
         self.history.append(self.entropies().clone())
