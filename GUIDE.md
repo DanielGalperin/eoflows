@@ -1,7 +1,7 @@
 # Applying EOFlows to new data: a step-by-step guide
 
 This guide walks through an analysis of your own data. Notebook `05_your_own_data.ipynb` is the worked example: spectra generated
-from four hidden physical parameters, with a differentiable simulator for comparison.
+from four hidden physical parameters plus an instrument fringe, with a differentiable simulator for comparison.
 
 ```python
 import torch
@@ -49,8 +49,8 @@ check["log_norm"]                  # mean log-scale of each direction: similar v
 ```
 
 If some parameters are strongly oblique or have nearly equal scales, expect them to come back as mixtures. That is a property of the
-data, not a failure of training. In notebook 05, only the Doppler shift has a distinct scale. It is recovered as one coordinate, and
-the other three parameters as mixtures of each other.
+data, not a failure of training. In notebook 05, the Doppler shift and an instrument fringe have distinct scales and come back
+as coordinates of their own; line width, line ratio and continuum slope have similar scales and come back as mixtures.
 
 ## 3. Choose σ and λ
 
@@ -105,7 +105,7 @@ X_clean = eo.tweedie(flow, X_noisy, SIGMA)          # one Tweedie step: removes 
 
 The bottleneck size `C` is chosen after training: from the spectrum, or by the error on held-out data. Powers of two
 (16, 32, 64, ...) are a practical grid. To remove particular features instead, such as the coordinates of an instrument effect,
-set exactly those to zero (notebook 06):
+set exactly those to zero (notebook 05, section 4):
 
 ```python
 X_corrected = eo.switch_off(flow, X_noisy, torch.cat([order[C:], instrument_coords]))

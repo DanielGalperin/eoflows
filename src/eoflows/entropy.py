@@ -89,7 +89,7 @@ def switch_off(flow: Flow, x: torch.Tensor, latents, c=None) -> torch.Tensor:
     """Reconstruct ``x`` with the given ``latents`` set to zero (their prior mean), all others kept.
 
     The selective form of :func:`bottleneck`: remove particular features, for example the coordinates that describe an
-    instrument effect (notebook 06), wherever they sit in the entropy ranking.  Combine with a bottleneck by also passing
+    instrument effect (notebook 05), wherever they sit in the entropy ranking.  Combine with a bottleneck by also passing
     the detail coordinates, e.g. ``latents = torch.cat([order[C:], instrument])``.
     """
     z = flow.encode(x, c)
